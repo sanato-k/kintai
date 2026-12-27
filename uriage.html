@@ -96,7 +96,7 @@
   </div>
 
   <div class="daterow">
-    <div class="datebar" onclick="openPicker()">📅 <input type="date" id="wd" min="2025-12-01" max="2026-04-30" onchange="manualDate()"></div>
+    <div class="datebar" onclick="openPicker()">📅 <input type="date" id="wd" min="2026-12-01" max="2027-04-30" onchange="manualDate()"></div>
     <button class="navbtn now" onclick="goToday()">今日</button>
   </div>
   <div class="dnote" id="dnote"></div>
@@ -167,7 +167,7 @@ const ITEMS=[
 ];
 // 当日売上に含む4項目(売上帳のL列 =E+F+G+H と一致)
 const TODAY_KEYS=["現金","尾瀬だっペイ","paypay","クレジットカード"];
-const SEASON_MIN="2025-12-01", SEASON_MAX="2026-04-30";
+const SEASON_MIN="2026-12-01", SEASON_MAX="2027-04-30";
 const WD="日月火水木金土";
 
 const load=(k,d)=>{ try{return JSON.parse(localStorage.getItem(k))??d;}catch(e){return d;} };
