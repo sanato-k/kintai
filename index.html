@@ -164,6 +164,9 @@
   /* ── 単価設定ページ ── */
   #page-rates{ display:none; padding:14px 14px 96px; }
   #page-rates.active{ display:block; }
+  /* ── 給与・専従者給与一覧ページ ── */
+  #page-summary{ display:none; padding:14px 14px 96px; }
+  #page-summary.active{ display:block; }
   .rate-card{ background:var(--card); border:1px solid var(--line); border-radius:14px;
         padding:12px; margin-bottom:10px; box-shadow:0 1px 3px rgba(20,30,80,.05); }
   .rate-card .rc-name{ font-weight:800; font-size:16px; margin-bottom:8px; }
@@ -320,6 +323,33 @@
       <colgroup id="rs-colgroup"></colgroup>
       <thead id="rs-thead"></thead>
       <tbody id="rs-body"></tbody>
+    </table>
+    </div>
+    </div>
+   </div>
+  </div>
+
+  <!-- 給与・専従者給与一覧ページ -->
+  <div id="page-summary">
+   <div style="display:flex; gap:8px; align-items:stretch;">
+    <div id="future-btn-space-summary" style="flex:0 0 160px; display:flex; flex-direction:column; gap:6px;"></div>
+    <div style="flex:1; min-width:0;">
+    <div class="pb-head">
+      <button class="pb-back" onclick="showMain()">← 戻る</button>
+      <span class="pb-title">給与・専従者給与一覧</span>
+    </div>
+    <div class="sec-head"><span class="lbl" id="summary-year-lbl"></span></div>
+    <div style="overflow-x:auto;">
+    <table class="pb-table" id="summary-kyuyo-table">
+      <thead><tr><th>氏名</th><th>平日</th><th>土日祝</th><th>早出残業</th><th>出勤日数</th><th>早出</th><th>残業</th><th>支給額合計</th></tr></thead>
+      <tbody id="summary-kyuyo-body"></tbody>
+    </table>
+    </div>
+    <div class="sec-head" style="margin-top:18px;"><span class="lbl">専従者給与(現在設定)</span></div>
+    <div style="overflow-x:auto;">
+    <table class="pb-table" id="summary-senju-table">
+      <thead><tr><th>氏名</th><th>11月</th><th>12月</th><th>1月</th><th>2月</th><th>3月</th><th>4月</th><th>5月</th><th>合計</th></tr></thead>
+      <tbody id="summary-senju-body"></tbody>
     </table>
     </div>
     </div>
@@ -819,6 +849,7 @@ function renderCurrentPage(){
   if(document.getElementById('page-rates').classList.contains('active')) renderRates();
   else if(document.getElementById('page-personal').classList.contains('active')) renderPersonal();
   else if(document.getElementById('page-roster').classList.contains('active')) renderRoster();
+  else if(document.getElementById('page-summary').classList.contains('active')) renderSummary();
   else render();
 }
 setInterval(()=>{ syncPullAll().then(ok=>{ if(ok) renderCurrentPage(); }); }, 15000); // 15秒ごとに他端末の更新を取り込む
@@ -828,6 +859,7 @@ function showMain(){
   document.getElementById('page-personal').classList.remove('active');
   document.getElementById('page-rates').classList.remove('active');
   document.getElementById('page-roster').classList.remove('active');
+  document.getElementById('page-summary').classList.remove('active');
   document.getElementById('page-main').style.display='';
   syncPageNavSel('main');
   render();
@@ -842,11 +874,13 @@ function pageNavGo(val){
   else if(val==='personal') showPersonal();
   else if(val==='rates') showRates();
   else if(val==='roster') showRoster();
+  else if(val==='summary') showSummary();
 }
 function showRoster(){
   document.getElementById('page-main').style.display='none';
   document.getElementById('page-personal').classList.remove('active');
   document.getElementById('page-rates').classList.remove('active');
+  document.getElementById('page-summary').classList.remove('active');
   document.getElementById('page-roster').classList.add('active');
   syncPageNavSel('roster');
   const months=new Set();
@@ -987,7 +1021,7 @@ function rsHeadUp(e){
     renderRoster();
   }
 }
-const LB_CONTAINERS=["left-btn-space","future-btn-space-personal","future-btn-space-rates","future-btn-space-roster"];
+const LB_CONTAINERS=["left-btn-space","future-btn-space-personal","future-btn-space-rates","future-btn-space-roster","future-btn-space-summary"];
 function toggleFMenu(ev,cid){
   if(ev) ev.stopPropagation();
   if(!cid){ const b=ev&&ev.currentTarget&&ev.currentTarget.closest('[id^="lb-"]'); cid=b?b.id.split('-').slice(1,-1).join('-'):LB_CONTAINERS[0]; }
@@ -1038,6 +1072,7 @@ function lbBtnHTML(id,cid){
         <button onclick="pageNavGo('personal');toggleFMenu(null,'${cid}')">個人出勤簿</button>
         <button onclick="pageNavGo('rates');toggleFMenu(null,'${cid}')">給与賃金</button>
         <button onclick="pageNavGo('roster');toggleFMenu(null,'${cid}')">出勤者一覧</button>
+        <button onclick="pageNavGo('summary');toggleFMenu(null,'${cid}')">給与・専従者一覧</button>
       </div>
     </div>`;
   }
@@ -1170,6 +1205,7 @@ function showPersonalFor(i){
   const name=emps()[i];
   if(!name) return;
   pbSelDate=null;
+  document.getElementById('page-summary').classList.remove('active');
   // 月セレクト構築
   const months=new Set();
   months.add(today().slice(0,7));
@@ -1194,6 +1230,7 @@ function showPersonalFor(i){
 }
 function showPersonal(){
   pbSelDate=null;
+  document.getElementById('page-summary').classList.remove('active');
   const catSel=document.getElementById('pb-cat');
   const curName=document.getElementById('pb-name').value || load(PBNAME_KEY,'');
   // 記憶している区分があればそれを復元。無ければ「萩原 千恵」の区分をデフォルトに
@@ -1630,6 +1667,7 @@ function showRates(){
   document.getElementById('page-main').style.display='none';
   document.getElementById('page-personal').classList.remove('active');
   document.getElementById('page-roster').classList.remove('active');
+  document.getElementById('page-summary').classList.remove('active');
   document.getElementById('page-rates').classList.add('active');
   syncPageNavSel('rates');
   renderRates();
@@ -1735,6 +1773,79 @@ function exportRatesCSV(){
     const url=URL.createObjectURL(blob); const a=document.createElement("a");
     a.href=url; a.download=fname; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
+}
+
+// ── 給与・専従者給与一覧ページ ──
+function isWkndDate(dateStr){
+  const wd=new Date(dateStr+'T00:00').getDay();
+  return isHoliday(dateStr) || wd===6 || wd===0;
+}
+function showSummary(){
+  document.getElementById('page-main').style.display='none';
+  document.getElementById('page-personal').classList.remove('active');
+  document.getElementById('page-rates').classList.remove('active');
+  document.getElementById('page-roster').classList.remove('active');
+  document.getElementById('page-summary').classList.add('active');
+  syncPageNavSel('summary');
+  renderSummary();
+  syncPullAll().then(ok=>{ if(ok) renderSummary(); });
+}
+function renderSummary(){
+  const year=new Date().getFullYear();
+  document.getElementById('summary-year-lbl').textContent=`給与賃金 — ${year}年の実績`;
+  const prefix=`${year}-`;
+  const kRates=ratesOf('kyuyo');
+  const ovrAll=load(AMT_OVERRIDE_KEY,{});
+  const yearLogs=logs().filter(x=>x.date && x.date.startsWith(prefix));
+  const kyuyoNames=emps().filter(n=>empCat(n)==='kyuyo');
+  document.getElementById('summary-kyuyo-body').innerHTML = kyuyoNames.map(name=>{
+    const r=kRates[name]||{};
+    const heijitsu=Number(r.heijitsu)||0, doniti=Number(r.doniti)||0, hayade=Number(r.hayade)||0;
+    const byDate={};
+    yearLogs.filter(x=>x.name===name).forEach(x=>{ (byDate[x.date]=byDate[x.date]||[]).push(x); });
+    let total=0, workdays=0, hh=0, zh=0;
+    Object.keys(byDate).forEach(date=>{
+      const recs=byDate[date];
+      const inRec=recs.find(x=>x.type==='出勤');
+      const eRec=recs.find(x=>x.type==='早出');
+      const oRec=recs.find(x=>x.type==='残業');
+      const hasIn=!!inRec;
+      const frac=inRec?(inRec.hours==='1/2'?0.5:inRec.hours==='1/3'?(1/3):1):0;
+      if(hasIn) workdays++;
+      let baseAmt=hasIn?(isWkndDate(date)?doniti:heijitsu)*frac:0;
+      let otAmt=0;
+      if(eRec){ const h=parseFloat(eRec.hours)||0; otAmt+=h*hayade; hh+=h; }
+      if(oRec){ const h=parseFloat(oRec.hours)||0; otAmt+=h*hayade; zh+=h; }
+      const ovr=ovrAll[`${name}_${date}`]||{};
+      const effOt=ovr.ot!=null?ovr.ot:otAmt;
+      const effTotal=ovr.total!=null?ovr.total:(baseAmt+effOt);
+      total+=effTotal;
+    });
+    return `<tr>
+      <td style="text-align:left;">${esc(name)}</td>
+      <td>${fmtNum(heijitsu)}</td>
+      <td>${fmtNum(doniti)}</td>
+      <td>${fmtNum(hayade)}</td>
+      <td>${workdays}日</td>
+      <td>${hh?hh+'h':''}</td>
+      <td>${zh?zh+'h':''}</td>
+      <td class="tag-amt">${fmtNum(total)}</td>
+    </tr>`;
+  }).join('');
+
+  const sFields=[["g11","11月"],["g12","12月"],["g1","1月"],["g2","2月"],["g3","3月"],["g4","4月"],["g5","5月"]];
+  const sRates=ratesOf('senju');
+  const senjuNames=emps().filter(n=>empCat(n)==='senju');
+  document.getElementById('summary-senju-body').innerHTML = senjuNames.map(name=>{
+    const r=sRates[name]||{};
+    let sum=0;
+    const cells=sFields.map(([k])=>{
+      const v=r[k];
+      if(v){ sum+=Number(v)||0; return `<td>${fmtNum(v)}</td>`; }
+      return `<td>-</td>`;
+    }).join('');
+    return `<tr><td style="text-align:left;">${esc(name)}</td>${cells}<td class="tag-amt">${fmtNum(sum)}</td></tr>`;
+  }).join('');
 }
 </script>
 </body>
