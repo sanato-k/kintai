@@ -167,8 +167,8 @@
   /* ── 給与・専従者給与一覧ページ ── */
   #page-summary{ display:none; padding:14px 14px 96px; }
   #page-summary.active{ display:block; }
-  #summary-kyuyo-table, #summary-senju-table{ table-layout:auto; width:max-content; white-space:nowrap; }
-  #summary-kyuyo-table th, #summary-kyuyo-table td, #summary-senju-table th, #summary-senju-table td{ padding-left:10px; padding-right:10px; }
+  #summary-kyuyo-table, #summary-senju-table, #summary-combo-table{ table-layout:auto; width:max-content; white-space:nowrap; }
+  #summary-kyuyo-table th, #summary-kyuyo-table td, #summary-senju-table th, #summary-senju-table td, #summary-combo-table th, #summary-combo-table td{ padding-left:10px; padding-right:10px; }
   .rate-card{ background:var(--card); border:1px solid var(--line); border-radius:14px;
         padding:12px; margin-bottom:10px; box-shadow:0 1px 3px rgba(20,30,80,.05); }
   .rate-card .rc-name{ font-weight:800; font-size:16px; margin-bottom:8px; }
@@ -352,6 +352,13 @@
     <table class="pb-table" id="summary-senju-table">
       <thead><tr><th>氏名</th><th>11月</th><th>12月</th><th>1月</th><th>2月</th><th>3月</th><th>4月</th><th>5月</th><th>合計</th></tr></thead>
       <tbody id="summary-senju-body"></tbody>
+    </table>
+    </div>
+    <div class="sec-head" style="margin-top:18px;"><span class="lbl">給与賃金＋専従者給与 合計(月別)</span></div>
+    <div style="overflow-x:auto;">
+    <table class="pb-table" id="summary-combo-table">
+      <thead><tr><th>月</th><th>給与賃金</th><th>専従者給与</th><th>合計</th></tr></thead>
+      <tbody id="summary-combo-body"></tbody>
     </table>
     </div>
     </div>
@@ -1856,6 +1863,34 @@ function renderSummary(){
       return `<tr><td style="text-align:left;">${esc(d.name)}</td>${cells}<td class="tag-amt">${fmtNum(sum)}</td></tr>`;
     }).join('') +
     `<tr style="font-weight:800; background:#dbeafe;"><td style="text-align:left;">合計</td>${senjuColSums.map(v=>`<td>${fmtNum(v)}</td>`).join('')}<td class="tag-amt">${fmtNum(senjuGrand)}</td></tr>`;
+
+  // ── 給与賃金＋専従者給与 合計(月別) ── 実際の暦月で揃えて合算(専従者はシーズン表記のため年をまたぐ)
+  const comboMap={};
+  const comboKey=(y,m)=>`${y}-${String(m).padStart(2,'0')}`;
+  kyuyoColSums.forEach((v,i)=>{
+    const k=comboKey(year,i+1);
+    comboMap[k]=comboMap[k]||{y:year,m:i+1,kyuyo:0,senju:0};
+    comboMap[k].kyuyo+=v;
+  });
+  const todayNow=new Date();
+  const baseYear = (todayNow.getMonth()+1)>=5 ? todayNow.getFullYear() : todayNow.getFullYear()-1;
+  const senjuFieldYm={g11:[baseYear,11], g12:[baseYear,12], g1:[baseYear+1,1], g2:[baseYear+1,2], g3:[baseYear+1,3], g4:[baseYear+1,4], g5:[baseYear+1,5]};
+  sFields.forEach(([fk],i)=>{
+    const [y,m]=senjuFieldYm[fk];
+    const k=comboKey(y,m);
+    comboMap[k]=comboMap[k]||{y,m,kyuyo:0,senju:0};
+    comboMap[k].senju+=senjuColSums[i];
+  });
+  const comboKeys=Object.keys(comboMap).sort();
+  let comboGrandKyuyo=0, comboGrandSenju=0;
+  document.getElementById('summary-combo-body').innerHTML =
+    comboKeys.map(k=>{
+      const c=comboMap[k];
+      comboGrandKyuyo+=c.kyuyo; comboGrandSenju+=c.senju;
+      const sum=c.kyuyo+c.senju;
+      return `<tr><td style="text-align:left;">${c.y}/${c.m}</td><td>${c.kyuyo?fmtNum(c.kyuyo):'-'}</td><td>${c.senju?fmtNum(c.senju):'-'}</td><td class="tag-amt">${fmtNum(sum)}</td></tr>`;
+    }).join('') +
+    `<tr style="font-weight:800; background:#dbeafe;"><td style="text-align:left;">合計</td><td>${fmtNum(comboGrandKyuyo)}</td><td>${fmtNum(comboGrandSenju)}</td><td class="tag-amt">${fmtNum(comboGrandKyuyo+comboGrandSenju)}</td></tr>`;
 }
 </script>
 </body>
