@@ -167,6 +167,8 @@
   /* ── 給与・専従者給与一覧ページ ── */
   #page-summary{ display:none; padding:14px 14px 96px; }
   #page-summary.active{ display:block; }
+  #summary-kyuyo-table, #summary-senju-table{ table-layout:auto; width:max-content; white-space:nowrap; }
+  #summary-kyuyo-table th, #summary-kyuyo-table td, #summary-senju-table th, #summary-senju-table td{ padding-left:10px; padding-right:10px; }
   .rate-card{ background:var(--card); border:1px solid var(--line); border-radius:14px;
         padding:12px; margin-bottom:10px; box-shadow:0 1px 3px rgba(20,30,80,.05); }
   .rate-card .rc-name{ font-weight:800; font-size:16px; margin-bottom:8px; }
@@ -341,7 +343,7 @@
     <div class="sec-head"><span class="lbl" id="summary-year-lbl"></span></div>
     <div style="overflow-x:auto;">
     <table class="pb-table" id="summary-kyuyo-table">
-      <thead><tr><th>氏名</th><th>平日</th><th>土日祝</th><th>早出残業</th><th>出勤日数</th><th>早出</th><th>残業</th><th>支給額合計</th></tr></thead>
+      <thead><tr id="summary-kyuyo-thead"></tr></thead>
       <tbody id="summary-kyuyo-body"></tbody>
     </table>
     </div>
@@ -1792,18 +1794,20 @@ function showSummary(){
 }
 function renderSummary(){
   const year=new Date().getFullYear();
-  document.getElementById('summary-year-lbl').textContent=`給与賃金 — ${year}年の実績`;
+  document.getElementById('summary-year-lbl').textContent=`給与賃金 — ${year}年の実績(月ごと)`;
   const prefix=`${year}-`;
   const kRates=ratesOf('kyuyo');
   const ovrAll=load(AMT_OVERRIDE_KEY,{});
   const yearLogs=logs().filter(x=>x.date && x.date.startsWith(prefix));
   const kyuyoNames=emps().filter(n=>empCat(n)==='kyuyo');
+  document.getElementById('summary-kyuyo-thead').innerHTML =
+    `<th>氏名</th>` + Array.from({length:12},(_,i)=>`<th>${i+1}月</th>`).join('') + `<th>合計</th>`;
   document.getElementById('summary-kyuyo-body').innerHTML = kyuyoNames.map(name=>{
     const r=kRates[name]||{};
     const heijitsu=Number(r.heijitsu)||0, doniti=Number(r.doniti)||0, hayade=Number(r.hayade)||0;
     const byDate={};
     yearLogs.filter(x=>x.name===name).forEach(x=>{ (byDate[x.date]=byDate[x.date]||[]).push(x); });
-    let total=0, workdays=0, hh=0, zh=0;
+    const monthTotals=Array(12).fill(0);
     Object.keys(byDate).forEach(date=>{
       const recs=byDate[date];
       const inRec=recs.find(x=>x.type==='出勤');
@@ -1811,26 +1815,19 @@ function renderSummary(){
       const oRec=recs.find(x=>x.type==='残業');
       const hasIn=!!inRec;
       const frac=inRec?(inRec.hours==='1/2'?0.5:inRec.hours==='1/3'?(1/3):1):0;
-      if(hasIn) workdays++;
       let baseAmt=hasIn?(isWkndDate(date)?doniti:heijitsu)*frac:0;
       let otAmt=0;
-      if(eRec){ const h=parseFloat(eRec.hours)||0; otAmt+=h*hayade; hh+=h; }
-      if(oRec){ const h=parseFloat(oRec.hours)||0; otAmt+=h*hayade; zh+=h; }
+      if(eRec){ const h=parseFloat(eRec.hours)||0; otAmt+=h*hayade; }
+      if(oRec){ const h=parseFloat(oRec.hours)||0; otAmt+=h*hayade; }
       const ovr=ovrAll[`${name}_${date}`]||{};
       const effOt=ovr.ot!=null?ovr.ot:otAmt;
       const effTotal=ovr.total!=null?ovr.total:(baseAmt+effOt);
-      total+=effTotal;
+      const monthIdx=Number(date.slice(5,7))-1;
+      monthTotals[monthIdx]+=effTotal;
     });
-    return `<tr>
-      <td style="text-align:left;">${esc(name)}</td>
-      <td>${fmtNum(heijitsu)}</td>
-      <td>${fmtNum(doniti)}</td>
-      <td>${fmtNum(hayade)}</td>
-      <td>${workdays}日</td>
-      <td>${hh?hh+'h':''}</td>
-      <td>${zh?zh+'h':''}</td>
-      <td class="tag-amt">${fmtNum(total)}</td>
-    </tr>`;
+    const yearTotal=monthTotals.reduce((a,b)=>a+b,0);
+    const cells=monthTotals.map(v=>`<td>${v?fmtNum(v):'-'}</td>`).join('');
+    return `<tr><td style="text-align:left;">${esc(name)}</td>${cells}<td class="tag-amt">${fmtNum(yearTotal)}</td></tr>`;
   }).join('');
 
   const sFields=[["g11","11月"],["g12","12月"],["g1","1月"],["g2","2月"],["g3","3月"],["g4","4月"],["g5","5月"]];
