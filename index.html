@@ -1802,7 +1802,7 @@ function renderSummary(){
   const kyuyoNames=emps().filter(n=>empCat(n)==='kyuyo');
   document.getElementById('summary-kyuyo-thead').innerHTML =
     `<th>氏名</th>` + Array.from({length:12},(_,i)=>`<th>${i+1}月</th>`).join('') + `<th>合計</th>`;
-  document.getElementById('summary-kyuyo-body').innerHTML = kyuyoNames.map(name=>{
+  const kyuyoData=kyuyoNames.map(name=>{
     const r=kRates[name]||{};
     const heijitsu=Number(r.heijitsu)||0, doniti=Number(r.doniti)||0, hayade=Number(r.hayade)||0;
     const byDate={};
@@ -1825,24 +1825,37 @@ function renderSummary(){
       const monthIdx=Number(date.slice(5,7))-1;
       monthTotals[monthIdx]+=effTotal;
     });
-    const yearTotal=monthTotals.reduce((a,b)=>a+b,0);
-    const cells=monthTotals.map(v=>`<td>${v?fmtNum(v):'-'}</td>`).join('');
-    return `<tr><td style="text-align:left;">${esc(name)}</td>${cells}<td class="tag-amt">${fmtNum(yearTotal)}</td></tr>`;
-  }).join('');
+    return {name, monthTotals};
+  });
+  const kyuyoColSums=Array(12).fill(0);
+  kyuyoData.forEach(d=>d.monthTotals.forEach((v,i)=>kyuyoColSums[i]+=v));
+  const kyuyoGrand=kyuyoColSums.reduce((a,b)=>a+b,0);
+  document.getElementById('summary-kyuyo-body').innerHTML =
+    kyuyoData.map(d=>{
+      const yearTotal=d.monthTotals.reduce((a,b)=>a+b,0);
+      const cells=d.monthTotals.map(v=>`<td>${v?fmtNum(v):'-'}</td>`).join('');
+      return `<tr><td style="text-align:left;">${esc(d.name)}</td>${cells}<td class="tag-amt">${fmtNum(yearTotal)}</td></tr>`;
+    }).join('') +
+    `<tr style="font-weight:800; background:#dbeafe;"><td style="text-align:left;">合計</td>${kyuyoColSums.map(v=>`<td>${fmtNum(v)}</td>`).join('')}<td class="tag-amt">${fmtNum(kyuyoGrand)}</td></tr>`;
 
   const sFields=[["g11","11月"],["g12","12月"],["g1","1月"],["g2","2月"],["g3","3月"],["g4","4月"],["g5","5月"]];
   const sRates=ratesOf('senju');
   const senjuNames=emps().filter(n=>empCat(n)==='senju');
-  document.getElementById('summary-senju-body').innerHTML = senjuNames.map(name=>{
+  const senjuData=senjuNames.map(name=>{
     const r=sRates[name]||{};
-    let sum=0;
-    const cells=sFields.map(([k])=>{
-      const v=r[k];
-      if(v){ sum+=Number(v)||0; return `<td>${fmtNum(v)}</td>`; }
-      return `<td>-</td>`;
-    }).join('');
-    return `<tr><td style="text-align:left;">${esc(name)}</td>${cells}<td class="tag-amt">${fmtNum(sum)}</td></tr>`;
-  }).join('');
+    const vals=sFields.map(([k])=>Number(r[k])||0);
+    return {name, vals};
+  });
+  const senjuColSums=Array(sFields.length).fill(0);
+  senjuData.forEach(d=>d.vals.forEach((v,i)=>senjuColSums[i]+=v));
+  const senjuGrand=senjuColSums.reduce((a,b)=>a+b,0);
+  document.getElementById('summary-senju-body').innerHTML =
+    senjuData.map(d=>{
+      const sum=d.vals.reduce((a,b)=>a+b,0);
+      const cells=d.vals.map(v=>`<td>${v?fmtNum(v):'-'}</td>`).join('');
+      return `<tr><td style="text-align:left;">${esc(d.name)}</td>${cells}<td class="tag-amt">${fmtNum(sum)}</td></tr>`;
+    }).join('') +
+    `<tr style="font-weight:800; background:#dbeafe;"><td style="text-align:left;">合計</td>${senjuColSums.map(v=>`<td>${fmtNum(v)}</td>`).join('')}<td class="tag-amt">${fmtNum(senjuGrand)}</td></tr>`;
 }
 </script>
 </body>
