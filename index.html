@@ -224,6 +224,7 @@
       <span class="pb-title">個人別出勤簿</span>
     </div>
     <div class="pb-controls">
+      <select id="pb-fy" onchange="pbSetFy(this.value)" style="flex:0 0 auto;"></select>
       <select id="pb-cat" onchange="pbCatChanged()">
         <option value="kyuyo">給与賃金</option>
         <option value="senju">専従者</option>
@@ -296,8 +297,10 @@
         <option value="senju">専従者給与</option>
         <option value="other">その他</option>
       </select>
+      <select class="page-nav-sel" id="rate-fy-sel" onchange="setRateFy(this.value)" style="flex:0 0 auto;"></select>
       <button class="mini add" id="bulk-toggle-btn" onclick="toggleBulkRates()">一括変更</button>
     </div>
+    <div id="rate-fy-note" style="color:#b45309; font-weight:700; margin-bottom:8px;"></div>
 
     <div class="rate-card" id="rate-bulk" style="border:2px solid var(--accent); display:none;"></div>
     <div id="rates-list"></div>
@@ -340,6 +343,9 @@
       <button class="pb-back" onclick="showMain()">← 戻る</button>
       <span class="pb-title">給与・専従者給与一覧</span>
     </div>
+    <div class="pb-controls">
+      <select id="summary-fy" onchange="summaryFy=Number(this.value);renderSummary()"></select>
+    </div>
     <div class="sec-head"><span class="lbl" id="summary-year-lbl"></span></div>
     <div style="overflow-x:auto;">
     <table class="pb-table" id="summary-kyuyo-table">
@@ -347,7 +353,7 @@
       <tbody id="summary-kyuyo-body"></tbody>
     </table>
     </div>
-    <div class="sec-head" style="margin-top:18px;"><span class="lbl">専従者給与(現在設定)</span></div>
+    <div class="sec-head" style="margin-top:18px;"><span class="lbl" id="summary-senju-lbl">専従者給与</span></div>
     <div style="overflow-x:auto;">
     <table class="pb-table" id="summary-senju-table">
       <thead><tr><th>氏名</th><th>11月</th><th>12月</th><th>1月</th><th>2月</th><th>3月</th><th>4月</th><th>5月</th><th>合計</th></tr></thead>
@@ -1159,13 +1165,29 @@ const AMT_OVERRIDE_KEY="kinmu_amt_override_v1";
 function amtOverrideKey(name,date){ return `${name}_${date}`; }
 const PBNAME_KEY="kinmu_pbname_v1";
 const PBMONTH_KEY="kinmu_pbmonth_v1";
-// 1〜12月ボタン: 10月始まりの年度で、1〜4月は次の年として扱う(給与基準.xlsmの年度区切りと同じ)
-function pbMonthFiscalYm(monthNum){
-  const t=today();
-  const ty=Number(t.slice(0,4)), tm=Number(t.slice(5,7));
-  const baseYear = tm>=5 ? ty : ty-1;
-  const y = monthNum<=4 ? baseYear+1 : baseYear;
+// 年度は5月〜翌4月(給与基準.xlsmの年度区切りと同じ)。引数は"YYYY-MM"でも"YYYY-MM-DD"でもよい
+function fyOf(s){ const y=Number(s.slice(0,4)); return Number(s.slice(5,7))>=5 ? y : y-1; }
+function curFy(){ return fyOf(today()); }
+// 選べる年度(新しい順)。記録がある年度と、少なくとも前年度・今年度
+function fyList(extra){
+  const ys=[curFy()-1, curFy()];
+  logs().forEach(x=>{ if(x.date) ys.push(fyOf(x.date)); });
+  if(extra) ys.push(extra);
+  const min=Math.min(...ys), max=Math.max(...ys);
+  return Array.from({length:max-min+1},(_,i)=>max-i);
+}
+function fyOptions(sel){
+  return fyList(sel).map(y=>`<option value="${y}" ${y===sel?'selected':''}>${y}年度（${y}/5〜${y+1}/4）</option>`).join('');
+}
+// 1〜12月ボタン: 選んでいる年度の中の月(1〜4月は次の年)
+function pbMonthFiscalYm(monthNum, fy){
+  const y = monthNum<=4 ? fy+1 : fy;
   return `${y}-${String(monthNum).padStart(2,'0')}`;
+}
+function pbFy(){ return fyOf(document.getElementById('pb-month').value || today()); }
+function pbSetFy(fy){
+  const cur=document.getElementById('pb-month').value || today();
+  pbSelectMonth(pbMonthFiscalYm(Number(cur.slice(5,7)), Number(fy)));
 }
 function pbSelectMonth(ym){
   pbSelDate=null;
@@ -1182,8 +1204,10 @@ function renderPbMonthButtons(){
   const cur=document.getElementById('pb-month').value;
   const box=document.getElementById('pb-month-btns');
   if(!box) return;
+  const fy=pbFy();
+  document.getElementById('pb-fy').innerHTML=fyOptions(fy);
   box.innerHTML=Array.from({length:12},(_,i)=>i+1).map(mo=>{
-    const ym=pbMonthFiscalYm(mo);
+    const ym=pbMonthFiscalYm(mo, fy);
     const on = ym===cur;
     return `<button style="flex:1 0 60px; ${on?'background:var(--accent) !important; color:#fff !important;':''}" onclick="pbSelectMonth('${ym}')">${mo}月</button>`;
   }).join('');
@@ -1339,7 +1363,7 @@ function renderPersonal(){
   const isKyuyo=empCatVal==='kyuyo';
   const isOther=empCatVal==='other';
   const hasAmt=isKyuyo||isOther;
-  const kRate=isKyuyo?(ratesOf('kyuyo')[name]||{}):(isOther?(ratesOf('other')[name]||{}):null);
+  const kRate=isKyuyo?(ratesOf('kyuyo',fyOf(ym))[name]||{}):(isOther?(ratesOf('other',fyOf(ym))[name]||{}):null);
 
   let rows='', shukin=0, hayade=0, zangyou=0;
   const linePreviewRows=[];
@@ -1659,7 +1683,31 @@ const RATE_CATS={
 };
 const RATETAB_KEY="kinmu_ratetab_v1";
 let rateTab=load(RATETAB_KEY,"kyuyo");
-const ratesOf=(cat)=>load(RATE_CATS[cat].key,{});
+// 単価の保存の形: {氏名:{…}(今年度の単価), __years__:{年度:{氏名:{…}}}(過去の年度の単価)}
+// 今年度の単価を直す前に、過去の年度へその時点の単価を控えるので、過去の金額は変わらない
+const RATE_YEARS='__years__';
+function ratesData(cat){
+  const {[RATE_YEARS]:years={}, ...base}=load(RATE_CATS[cat].key,{});
+  return {base, years};
+}
+function ratesOf(cat, fy){
+  const {base, years}=ratesData(cat);
+  return (fy<curFy() && years[fy]) ? {...base, ...years[fy]} : base;
+}
+function saveRates(cat, fy, change){
+  const {base, years}=ratesData(cat);
+  const copy=()=>JSON.parse(JSON.stringify(base));
+  if(fy>=curFy()){
+    fyList().filter(y=>y<curFy() && !years[y]).forEach(y=>{ years[y]=copy(); });
+    change(base);
+  }else{
+    if(!years[fy]) years[fy]=copy();
+    change(years[fy]);
+  }
+  set(RATE_CATS[cat].key, {...base, [RATE_YEARS]:years});
+}
+let rateFy=null, summaryFy=null;
+function setRateFy(fy){ rateFy=Number(fy); renderRates(); }
 function setRateTab(cat){
   rateTab=cat;
   set(RATETAB_KEY,cat);
@@ -1679,12 +1727,18 @@ function showRates(){
   document.getElementById('page-summary').classList.remove('active');
   document.getElementById('page-rates').classList.add('active');
   syncPageNavSel('rates');
+  rateFy=curFy();
   renderRates();
   syncPullAll().then(ok=>{ if(ok) renderRates(); });
 }
 function renderRates(){
   const cfg=RATE_CATS[rateTab];
   document.getElementById('rate-tab-sel').value=rateTab;
+  if(rateFy==null) rateFy=curFy();
+  document.getElementById('rate-fy-sel').innerHTML=fyOptions(rateFy);
+  document.getElementById('rate-fy-note').textContent = rateFy<curFy()
+    ? (ratesData(rateTab).years[rateFy] ? `${rateFy}年度の単価です(今年度の単価とは別です)` : `${rateFy}年度の単価はまだ無いので、今の単価を表示しています`)
+    : '';
   const gridCls = 'rate-grid bulk-row';
 
   // 一括入力カード（ここに数字を入れて「変更」を押すと全員に反映）
@@ -1703,7 +1757,7 @@ function renderRates(){
   const toggleBtn=document.getElementById('bulk-toggle-btn');
   if(toggleBtn) toggleBtn.textContent = bulkRatesOpen ? '一括変更 ✕' : '一括変更';
 
-  const all=ratesOf(rateTab);
+  const all=ratesOf(rateTab, rateFy);
   const targetEmps = emps().filter(name=>empCat(name)===rateTab);
   const useEnterKey = true;
   document.getElementById('rates-list').innerHTML = (targetEmps.length?targetEmps:['(この区分の従業員はいません)']).map((name,idx)=>{
@@ -1728,13 +1782,13 @@ function renderRates(){
 }
 function applyRateForEmp(name,idx){
   const cfg=RATE_CATS[rateTab];
-  const all=ratesOf(rateTab);
-  if(!all[name]) all[name]={};
-  cfg.fields.forEach(([k])=>{
-    const el=document.getElementById(`r-${idx}-${k}`);
-    if(el) all[name][k] = parseNum(el.value);
+  saveRates(rateTab, rateFy, all=>{
+    if(!all[name]) all[name]={};
+    cfg.fields.forEach(([k])=>{
+      const el=document.getElementById(`r-${idx}-${k}`);
+      if(el) all[name][k] = parseNum(el.value);
+    });
   });
-  set(RATE_CATS[rateTab].key,all);
   renderRates();
 }
 function applyBulkRates(){
@@ -1747,25 +1801,27 @@ function applyBulkRates(){
     if(el && el.value!=="") vals[k]=parseNum(el.value);
   });
   if(Object.keys(vals).length===0){ uiAlert("数字を入力してください"); return; }
-  uiConfirm(`${cfg.label}の${targetEmps.length}名全員に同じ金額を反映しますか？`, ()=>{
-    const all=ratesOf(rateTab);
-    targetEmps.forEach(name=>{
-      if(!all[name]) all[name]={};
-      Object.entries(vals).forEach(([k,v])=>{ all[name][k]=v; });
+  uiConfirm(`${rateFy}年度の${cfg.label}の${targetEmps.length}名全員に同じ金額を反映しますか？`, ()=>{
+    saveRates(rateTab, rateFy, all=>{
+      targetEmps.forEach(name=>{
+        if(!all[name]) all[name]={};
+        Object.entries(vals).forEach(([k,v])=>{ all[name][k]=v; });
+      });
     });
-    set(RATE_CATS[rateTab].key,all);
     renderRates();
   });
 }
 function setRate(name,key,value){
-  const all=ratesOf(rateTab);
-  if(!all[name]) all[name]={};
-  all[name][key] = parseNum(value);
-  set(RATE_CATS[rateTab].key,all);
+  const v=parseNum(value);
+  if((ratesOf(rateTab, rateFy)[name]?.[key] ?? null)===v) return; // 変わっていなければ保存しない
+  saveRates(rateTab, rateFy, all=>{
+    if(!all[name]) all[name]={};
+    all[name][key]=v;
+  });
 }
 function exportRatesCSV(){
   const cfg=RATE_CATS[rateTab];
-  const all=ratesOf(rateTab);
+  const all=ratesOf(rateTab, rateFy);
   let csv="氏名,"+cfg.fields.map(([,label])=>label).join(",")+"\n";
   emps().filter(name=>empCat(name)===rateTab).forEach(name=>{
     const r=all[name]||{};
@@ -1774,7 +1830,7 @@ function exportRatesCSV(){
   });
   const bom="﻿";
   const blob=new Blob([bom+csv],{type:"text/csv;charset=utf-8"});
-  const fname=`${cfg.fname}_${today().replace(/-/g,"")}.csv`;
+  const fname=`${cfg.fname}_${rateFy}年度_${today().replace(/-/g,"")}.csv`;
   const file=new File([blob],fname,{type:"text/csv"});
   if(navigator.canShare && navigator.canShare({files:[file]})){
     navigator.share({files:[file],title:fname}).catch(()=>{});
@@ -1796,19 +1852,24 @@ function showSummary(){
   document.getElementById('page-roster').classList.remove('active');
   document.getElementById('page-summary').classList.add('active');
   syncPageNavSel('summary');
+  summaryFy=curFy();
   renderSummary();
   syncPullAll().then(ok=>{ if(ok) renderSummary(); });
 }
 function renderSummary(){
-  const year=new Date().getFullYear();
-  document.getElementById('summary-year-lbl').textContent=`給与賃金 — ${year}年の実績(月ごと)`;
-  const prefix=`${year}-`;
-  const kRates=ratesOf('kyuyo');
+  if(summaryFy==null) summaryFy=curFy();
+  const fy=summaryFy;
+  const months=[5,6,7,8,9,10,11,12,1,2,3,4]; // 年度の順
+  document.getElementById('summary-fy').innerHTML=fyOptions(fy);
+  document.getElementById('summary-year-lbl').textContent=`給与賃金 — ${fy}年度の実績(月ごと)`;
+  const senjuNoRate = fy<curFy() && !ratesData('senju').years[fy];
+  document.getElementById('summary-senju-lbl').textContent=`専従者給与(${senjuNoRate?`${fy}年度の単価が無いため今の単価`:`${fy}年度の単価`})`;
+  const kRates=ratesOf('kyuyo',fy);
   const ovrAll=load(AMT_OVERRIDE_KEY,{});
-  const yearLogs=logs().filter(x=>x.date && x.date.startsWith(prefix));
+  const yearLogs=logs().filter(x=>x.date && fyOf(x.date)===fy);
   const kyuyoNames=emps().filter(n=>empCat(n)==='kyuyo');
   document.getElementById('summary-kyuyo-thead').innerHTML =
-    `<th>氏名</th>` + Array.from({length:12},(_,i)=>`<th>${i+1}月</th>`).join('') + `<th>合計</th>`;
+    `<th>氏名</th>` + months.map(m=>`<th>${m}月</th>`).join('') + `<th>合計</th>`;
   const kyuyoData=kyuyoNames.map(name=>{
     const r=kRates[name]||{};
     const heijitsu=Number(r.heijitsu)||0, doniti=Number(r.doniti)||0, hayade=Number(r.hayade)||0;
@@ -1840,13 +1901,13 @@ function renderSummary(){
   document.getElementById('summary-kyuyo-body').innerHTML =
     kyuyoData.map(d=>{
       const yearTotal=d.monthTotals.reduce((a,b)=>a+b,0);
-      const cells=d.monthTotals.map(v=>`<td>${v?fmtNum(v):'-'}</td>`).join('');
+      const cells=months.map(m=>d.monthTotals[m-1]).map(v=>`<td>${v?fmtNum(v):'-'}</td>`).join('');
       return `<tr><td style="text-align:left;">${esc(d.name)}</td>${cells}<td class="tag-amt">${fmtNum(yearTotal)}</td></tr>`;
     }).join('') +
-    `<tr style="font-weight:800; background:#dbeafe;"><td style="text-align:left;">合計</td>${kyuyoColSums.map(v=>`<td>${fmtNum(v)}</td>`).join('')}<td class="tag-amt">${fmtNum(kyuyoGrand)}</td></tr>`;
+    `<tr style="font-weight:800; background:#dbeafe;"><td style="text-align:left;">合計</td>${months.map(m=>`<td>${fmtNum(kyuyoColSums[m-1])}</td>`).join('')}<td class="tag-amt">${fmtNum(kyuyoGrand)}</td></tr>`;
 
   const sFields=[["g11","11月"],["g12","12月"],["g1","1月"],["g2","2月"],["g3","3月"],["g4","4月"],["g5","5月"]];
-  const sRates=ratesOf('senju');
+  const sRates=ratesOf('senju',fy);
   const senjuNames=emps().filter(n=>empCat(n)==='senju');
   const senjuData=senjuNames.map(name=>{
     const r=sRates[name]||{};
@@ -1868,13 +1929,12 @@ function renderSummary(){
   const comboMap={};
   const comboKey=(y,m)=>`${y}-${String(m).padStart(2,'0')}`;
   kyuyoColSums.forEach((v,i)=>{
-    const k=comboKey(year,i+1);
-    comboMap[k]=comboMap[k]||{y:year,m:i+1,kyuyo:0,senju:0};
+    const y=i+1>=5 ? fy : fy+1;
+    const k=comboKey(y,i+1);
+    comboMap[k]=comboMap[k]||{y,m:i+1,kyuyo:0,senju:0};
     comboMap[k].kyuyo+=v;
   });
-  const todayNow=new Date();
-  const baseYear = (todayNow.getMonth()+1)>=5 ? todayNow.getFullYear() : todayNow.getFullYear()-1;
-  const senjuFieldYm={g11:[baseYear,11], g12:[baseYear,12], g1:[baseYear+1,1], g2:[baseYear+1,2], g3:[baseYear+1,3], g4:[baseYear+1,4], g5:[baseYear+1,5]};
+  const senjuFieldYm={g11:[fy,11], g12:[fy,12], g1:[fy+1,1], g2:[fy+1,2], g3:[fy+1,3], g4:[fy+1,4], g5:[fy+1,5]};
   sFields.forEach(([fk],i)=>{
     const [y,m]=senjuFieldYm[fk];
     const k=comboKey(y,m);
