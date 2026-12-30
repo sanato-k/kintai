@@ -116,7 +116,7 @@
     <button class="bigbtn save" onclick="saveDay()">この日を保存</button>
     <button class="bigbtn send" onclick="sendCSV()">送信 ▶</button>
   </div>
-  <p class="hint">「送信」を押すと共有が開く → 「"ファイル"に保存」→ OneDrive →「売上」。PCで「CSV取込」ボタンを押すと売上帳に反映されます。</p>
+  <p class="hint">「送信」を押すと共有が開く → 「"ファイル"に保存」→ OneDrive →「売上」。PCで送信したときは「ダウンロード」に保存されます。売上帳の「CSV取込」ボタンを押すと反映されます。</p>
 
 <script>
 const DK="uriage_days_v1", SK="uriage_sent_v1", WKEY="uriage_workdate_v1";
@@ -388,12 +388,15 @@ function sendCSV(){
       .catch(e=>{ uiAlert("PCに送れませんでした。PCが起動しているか確認してください。\n"+e.message); });
     return;
   }
-  if(navigator.canShare && navigator.canShare({files:[file]})){
+  // Windowsの共有画面は保存先を選びにくいので、PCは直接「ダウンロード」に保存する(CSV取込がそこも読む)
+  const isWinPC=/Windows/.test(navigator.userAgent);
+  if(!isWinPC && navigator.canShare && navigator.canShare({files:[file]})){
     navigator.share({files:[file],title:fname}).then(done).catch(()=>{});
   }else{
     const url=URL.createObjectURL(blob); const a=document.createElement("a");
     a.href=url; a.download=fname; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
     done();
+    if(isWinPC) uiAlert("ダウンロードに保存しました。売上帳の「CSV取込」を押してください");
   }
 }
 
