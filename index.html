@@ -267,6 +267,14 @@
          <label style="font-size:14px; color:var(--muted);">送信後メモ</label>
          <textarea id="pb-line-memo-after" rows="3" style="width:100%; box-sizing:border-box; font-size:15px;" placeholder="送信後の記録用メモ" onchange="pbLineMemoAfterSave()"></textarea>
        </div>
+       <div style="margin-top:12px;">
+         <label style="font-size:14px; color:var(--muted);">宛先</label>
+         <div style="display:flex; gap:8px;">
+           <select id="pb-line-to" style="flex:1; min-width:0; font-size:16px; padding:8px;"></select>
+           <button style="font-size:14px; padding:8px 12px;" onclick="lineSetup(this)">宛先の登録</button>
+         </div>
+         <div id="pb-line-setup" style="display:none; margin-top:8px; font-size:15px;"></div>
+       </div>
        <div style="display:flex; gap:10px; margin-top:14px;">
          <button style="flex:1; font-size:16px; padding:10px;" onclick="sendLineNow(this)">今すぐ送信</button>
          <button style="flex:1; font-size:16px; padding:10px;" onclick="toggleLineSchedule(this)">予約送信</button>
@@ -1489,6 +1497,71 @@ function renderLinePanel(name, m, isKyuyo, rows){
   const afterAll=load(LINE_MEMO_AFTER_KEY,{});
   document.getElementById('pb-line-memo-after').value = afterAll[pbLineMemoKey(name,ym)] || '';
   document.getElementById('pb-line-status').textContent='';
+  lineFillTo(name);
+}
+// ── LINEの宛先(従業員ごと) ──
+// 合言葉と登録済みの名前はこの端末だけに保存(同期しない)
+const LINE_PIN_KEY='kinmu_line_pin', LINE_LINKED_KEY='kinmu_line_linked';
+function linePin(){ return localStorage.getItem(LINE_PIN_KEY)||''; }
+function lineFillTo(name){
+  const sel=document.getElementById('pb-line-to');
+  if(sel.dataset.name!==name){ document.getElementById('pb-line-setup').style.display='none'; }
+  const linked=JSON.parse(localStorage.getItem(LINE_LINKED_KEY)||'[]');
+  const keep = sel.dataset.name===name ? sel.value : (linked.includes(name)?name:'');
+  sel.innerHTML='';
+  sel.add(new Option('いつもの送り先',''));
+  linked.forEach(n=>sel.add(new Option(n+'さん',n)));
+  sel.value=keep; sel.dataset.name=name;
+}
+async function lineSetup(el){
+  クリック作動(el);
+  const box=document.getElementById('pb-line-setup');
+  const name=document.getElementById('pb-name').value;
+  if(box.style.display!=='none'){ box.style.display='none'; return; }
+  let pin=linePin() || (prompt('送信用の合言葉を入力してください')||'').trim();
+  if(!pin) return;
+  box.style.display=''; box.textContent='読み込み中…';
+  try{
+    const res=await fetch(`${SYNC_URL}/line-people`,{headers:{'X-Send-Pin':pin},cache:'no-store'});
+    if(res.status===403){ localStorage.removeItem(LINE_PIN_KEY); box.textContent='合言葉が違うか、まだ登録されていません'; return; }
+    if(!res.ok) throw new Error(res.status);
+    const d=await res.json();
+    localStorage.setItem(LINE_PIN_KEY,pin);
+    localStorage.setItem(LINE_LINKED_KEY,JSON.stringify(d.linked));
+    lineFillTo(name);
+    box.textContent='';
+    const head=document.createElement('div');
+    head.textContent = d.people.length ? `${name}さんのLINEを選んでください` : 'まだ誰からもメッセージが届いていません';
+    box.appendChild(head);
+    d.people.forEach(p=>{
+      const b=document.createElement('button');
+      b.style.cssText='display:block; width:100%; margin-top:6px; padding:10px; font-size:15px; text-align:left;';
+      const when=new Date(p.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+      b.textContent=`${p.displayName||'(名前なし)'}(${when})${p.staff.length?' → '+p.staff.join('・')+'さんに登録済':''}`;
+      b.onclick=()=>{ if(confirm(`LINEの「${p.displayName}」を${name}さんの宛先にします`)) lineLink(p.ref,name); };
+      box.appendChild(b);
+    });
+    if(d.linked.includes(name)){
+      const b=document.createElement('button');
+      b.style.cssText='margin-top:8px; padding:8px 12px; font-size:14px;';
+      b.textContent=`${name}さんの宛先を外す`;
+      b.onclick=()=>lineLink('',name);
+      box.appendChild(b);
+    }
+  }catch(e){ box.textContent='読み込めませんでした: '+e.message; }
+}
+async function lineLink(ref,staff){
+  const box=document.getElementById('pb-line-setup');
+  const res=await fetch(`${SYNC_URL}/line-link`,{method:'POST',
+    headers:{'Content-Type':'application/json','X-Send-Pin':linePin()},body:JSON.stringify({ref,staff})});
+  if(!res.ok){ box.textContent='登録できませんでした'; return; }
+  const linked=JSON.parse(localStorage.getItem(LINE_LINKED_KEY)||'[]').filter(n=>n!==staff);
+  if(ref) linked.push(staff);
+  localStorage.setItem(LINE_LINKED_KEY,JSON.stringify(linked));
+  document.getElementById('pb-line-to').dataset.name='';
+  lineFillTo(staff);
+  box.style.display='';
+  box.textContent = ref ? `${staff}さんを登録しました` : `${staff}さんの宛先を外しました`;
 }
 function pbLineMemoAfterSave(){
   const name=document.getElementById('pb-name').value;
@@ -1509,6 +1582,8 @@ function toggleLineSchedule(el){
 async function sendLineNow(el){
   クリック作動(el);
   const status=document.getElementById('pb-line-status');
+  const to=document.getElementById('pb-line-to').value;
+  if(to && !confirm(`${to}さんに送ります`)) return;
   status.textContent='送信中…';
   try{
     const image=await captureLinePreview();
@@ -1516,8 +1591,8 @@ async function sendLineNow(el){
     const memoAfter=document.getElementById('pb-line-memo-after').value;
     const res=await fetch(`${SYNC_URL}/line-send`,{
       method:'POST',
-      headers:{'Content-Type':'application/json','X-Upload-Key':SYNC_KEY},
-      body:JSON.stringify({image, memoBefore, memoAfter})
+      headers:{'Content-Type':'application/json','X-Upload-Key':SYNC_KEY,'X-Send-Pin':linePin()},
+      body:JSON.stringify({image, memoBefore, memoAfter, to})
     });
     status.textContent = res.ok ? '送信しました' : '送信エラー';
   }catch(e){ status.textContent='送信エラー: '+e; }
@@ -1527,6 +1602,8 @@ async function scheduleLineSend(el){
   const at=document.getElementById('pb-line-schedule-at').value;
   const status=document.getElementById('pb-line-status');
   if(!at){ status.textContent='送信日時を入力してください'; return; }
+  const to=document.getElementById('pb-line-to').value;
+  if(to && !confirm(`${to}さんに予約送信します`)) return;
   status.textContent='予約中…';
   try{
     const image=await captureLinePreview();
@@ -1534,8 +1611,8 @@ async function scheduleLineSend(el){
     const memoAfter=document.getElementById('pb-line-memo-after').value;
     const res=await fetch(`${SYNC_URL}/line-schedule`,{
       method:'POST',
-      headers:{'Content-Type':'application/json','X-Upload-Key':SYNC_KEY},
-      body:JSON.stringify({image, memoBefore, memoAfter, sendAt:new Date(at).toISOString()})
+      headers:{'Content-Type':'application/json','X-Upload-Key':SYNC_KEY,'X-Send-Pin':linePin()},
+      body:JSON.stringify({image, memoBefore, memoAfter, sendAt:new Date(at).toISOString(), to})
     });
     status.textContent = res.ok ? '予約しました' : '予約エラー';
   }catch(e){ status.textContent='予約エラー: '+e; }
