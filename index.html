@@ -1474,22 +1474,17 @@ function renderLinePanel(name, m, isKyuyo, rows){
   </tr>`;
   document.getElementById('pb-line-body').innerHTML=body;
 
-  // 単価ごとの日数・小計の内訳(週末優先→平日、Excel明細と同じ並び)
-  const weekendMap={}, weekdayMap={};
-  attended.forEach(r=>{
-    const map = r.isWknd ? weekendMap : weekdayMap;
-    map[r.base] = (map[r.base]||0) + 1;
-  });
+  // 単価ごとの日数・小計の内訳(同じ単価は平日・土日をまとめて1行、高い順)
+  const unitMap={};
+  attended.forEach(r=>{ unitMap[r.base] = (unitMap[r.base]||0) + 1; });
   const bdCellStyle='padding:6px 4px; border-right:1px solid var(--line); color:#000;';
   let bdRows=`<tr style="font-weight:800; background:#60a5fa; color:#fff;"><td style="padding:6px 4px; border-right:1px solid rgba(255,255,255,.5);">支給合計</td><td style="text-align:right; padding:6px 4px; border-right:1px solid rgba(255,255,255,.5);">${attended.length}日</td><td style="text-align:right; padding:6px 4px;">${fmtNum(baseSum+otSum)}円</td></tr>`;
   let bdIdx=0;
-  [weekendMap, weekdayMap].forEach((map)=>{
-    Object.keys(map).map(Number).sort((a,b)=>b-a).forEach(unit=>{
-      const days=map[unit];
+  Object.keys(unitMap).map(Number).sort((a,b)=>b-a).forEach(unit=>{
+    const days=unitMap[unit];
       const bg = bdIdx%2===0 ? '#f7f8fc' : '#ffffff';
       bdRows+=`<tr style="border-bottom:1px solid var(--line); background:${bg};"><td style="${bdCellStyle}">${fmtNum(unit)}</td><td style="text-align:right; ${bdCellStyle}">${days}日</td><td style="text-align:right; padding:6px 4px; color:#000;">${fmtNum(unit*days)}円</td></tr>`;
       bdIdx++;
-    });
   });
   if(otSum) bdRows+=`<tr style="border-bottom:1px solid var(--line);"><td style="${bdCellStyle}">時間外</td><td style="${bdCellStyle}"></td><td style="text-align:right; padding:6px 4px; color:#000;">${fmtNum(otSum)}円</td></tr>`;
   document.getElementById('pb-line-breakdown').innerHTML=bdRows;
