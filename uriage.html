@@ -113,10 +113,9 @@
   <div class="list" id="list"></div>
 
   <div class="footbar">
-    <button class="bigbtn save" onclick="saveDay()">この日を保存</button>
-    <button class="bigbtn send" onclick="sendCSV()">送信 ▶</button>
+    <button class="bigbtn send" onclick="sendCSV()">保存して送信 ▶</button>
   </div>
-  <p class="hint">「送信」を押すと共有が開く → 「"ファイル"に保存」→ OneDrive →「売上」。PCで送信したときは「ダウンロード」に保存されます。売上帳の「CSV取込」ボタンを押すと反映されます。</p>
+  <p class="hint">「保存して送信」を押すと、表示中の日を保存して共有が開く → 「"ファイル"に保存」→ OneDrive →「売上」。PCで送信したときは「ダウンロード」に保存されます。売上帳の「CSV取込」ボタンを押すと反映されます。</p>
 
 <script>
 const DK="uriage_days_v1", SK="uriage_sent_v1", WKEY="uriage_workdate_v1";
@@ -289,15 +288,18 @@ function recalc(){
   let t=0; TODAY_KEYS.forEach(k=>{ t+=Number(o[k])||0; });
   $("total").textContent=yen(t);
 }
+// 表示中の日を保存する(送信の前に呼ぶ)。何も入れていない新しい日は0円の行を作らない
 function saveDay(){
   const w=workDate();
-  if(!inSeason(w)){ uiAlert("シーズン外の日付です"); return; }
+  if(!inSeason(w)){ uiAlert("シーズン外の日付です"); return false; }
   const o=curVals();
-  for(const [k] of ITEMS){ if(isNaN(o[k])){ uiAlert("数値を入れてください（"+k+"）"); return; } }
-  const all=days(); all[w]=o; set(DK,all);
-  clearSent(w);
-  uiAlert(fmtD(w)+" を保存しました");
-  render();
+  for(const [k] of ITEMS){ if(isNaN(o[k])){ uiAlert("数値を入れてください（"+k+"）"); return false; } }
+  const all=days();
+  if(!all[w] && !ITEMS.some(([k])=>o[k]!==0) && !o.メモ) return true;
+  const changed=JSON.stringify(all[w])!==JSON.stringify(o);
+  all[w]=o; set(DK,all);
+  if(changed){ clearSent(w); render(); }
+  return true;
 }
 function loadDay(d){ setWork(d); render(); }
 function delDay(ev,d){ ev.stopPropagation(); uiConfirm(fmtD(d)+" の入力を削除しますか？", ()=>{ const a=days(); delete a[d]; set(DK,a); clearSent(d); render(); }); }
@@ -372,8 +374,9 @@ function buildCSV(){
 }
 function sendCSV(){
   beep();
+  if(!saveDay()) return;
   const all=days();
-  if(Object.keys(all).length===0){ uiAlert("送信するデータがありません。先に保存してください"); return; }
+  if(Object.keys(all).length===0){ uiAlert("送信するデータがありません。金額を入れてください"); return; }
   const csv=buildCSV();
   const stamp=new Date();
   const fname=`uriage_${stamp.getFullYear()}${pad(stamp.getMonth()+1)}${pad(stamp.getDate())}_${pad(stamp.getHours())}${pad(stamp.getMinutes())}${pad(stamp.getSeconds())}.csv`;
