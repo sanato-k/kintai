@@ -247,6 +247,8 @@
       <div class="pb-summary" id="pb-summary"></div>
      </div>
      <div id="pb-line-panel" style="flex:1; min-width:0; background:var(--card); border-radius:12px; padding:20px;">
+       <button style="width:100%; font-size:16px; padding:10px;" onclick="copyLineImage(this)">表をコピー</button>
+       <div id="pb-copy-status" style="font-size:14px; color:var(--muted); margin:4px 0 8px;"></div>
        <div id="pb-line-content" style="background:#fff; padding:14px; border-radius:10px;">
          <table id="pb-line-table" style="width:100%; border-collapse:collapse; font-size:16px;">
            <colgroup><col style="width:32%;"><col style="width:18%;"><col></colgroup>
@@ -259,8 +261,6 @@
          </table>
          <table id="pb-line-breakdown" style="width:100%; border-collapse:collapse; font-size:16px; margin-top:14px;"></table>
        </div>
-       <button style="width:100%; margin-top:14px; font-size:16px; padding:10px;" onclick="copyLineImage(this)">表をコピー</button>
-       <div id="pb-copy-status" style="font-size:14px; color:var(--muted); margin-top:6px;"></div>
        <div style="margin-top:16px;">
          <label style="font-size:14px; color:var(--muted);">送信前メモ</label>
          <textarea id="pb-line-memo-before" rows="3" style="width:100%; box-sizing:border-box; font-size:15px;" placeholder="例：今月もありがとうございます"></textarea>
