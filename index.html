@@ -1404,7 +1404,7 @@ function renderPersonal(){
       baseAmt += (Number(kRate.nikkyu)||0) * frac;
     }
     // 時間外・合計の手動上書きを反映（base+ot=totalが常に成り立つよう調整）
-    const ovr=load(AMT_OVERRIDE_KEY,{})[amtOverrideKey(name,date)]||{};
+    const ovr=(hasIn||eRec||oRec) ? (load(AMT_OVERRIDE_KEY,{})[amtOverrideKey(name,date)]||{}) : {}; // 出勤の無い日は手入力の金額も出さない
     const effOt = ovr.ot!=null ? ovr.ot : otAmt;
     const effTotal = ovr.total!=null ? ovr.total : (baseAmt+effOt);
     const effBase = effTotal - effOt;
@@ -1712,6 +1712,7 @@ function pbCellAmt(ev,date,field){
   const td=ev.currentTarget;
   const name=document.getElementById('pb-name').value;
   if(!name) return;
+  if(!logs().some(x=>x.name===name && x.date===date) && !senjuAuto(name,date)){ alert('先に出勤を付けてください'); return; }
   const raw=td.textContent.trim();
   td.innerHTML=`<input type="text" inputmode="decimal" value="${raw.replace(/,/g,'')}" style="width:100%; box-sizing:border-box; text-align:center; font-size:14px;"
     onclick="event.stopPropagation()"
