@@ -1531,7 +1531,7 @@ async function lineSetup(el){
     d.people.forEach(p=>{
       const b=document.createElement('button');
       b.style.cssText='display:block; width:100%; margin-top:6px; padding:10px; font-size:15px; text-align:left;';
-      const when=new Date(p.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+      const when=p.at?new Date(p.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'友だち追加済';
       b.textContent=`${p.displayName||'(名前なし)'}(${when})${p.staff.length?' → '+p.staff.join('・')+'さんに登録済':''}`;
       b.onclick=()=>{ if(confirm(`LINEの「${p.displayName}」を${name}さんの宛先にします`)) lineLink(p.ref,name); };
       box.appendChild(b);
