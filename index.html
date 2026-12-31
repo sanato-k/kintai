@@ -259,6 +259,8 @@
          </table>
          <table id="pb-line-breakdown" style="width:100%; border-collapse:collapse; font-size:16px; margin-top:14px;"></table>
        </div>
+       <button style="width:100%; margin-top:14px; font-size:16px; padding:10px;" onclick="copyLineImage(this)">表をコピー</button>
+       <div id="pb-copy-status" style="font-size:14px; color:var(--muted); margin-top:6px;"></div>
        <div style="margin-top:16px;">
          <label style="font-size:14px; color:var(--muted);">送信前メモ</label>
          <textarea id="pb-line-memo-before" rows="3" style="width:100%; box-sizing:border-box; font-size:15px;" placeholder="例：今月もありがとうございます"></textarea>
@@ -1492,6 +1494,7 @@ function renderLinePanel(name, m, isKyuyo, rows){
   const afterAll=load(LINE_MEMO_AFTER_KEY,{});
   document.getElementById('pb-line-memo-after').value = afterAll[pbLineMemoKey(name,ym)] || '';
   document.getElementById('pb-line-status').textContent='';
+  document.getElementById('pb-copy-status').textContent='';
   lineFillTo(name);
 }
 // ── LINEの宛先(従業員ごと) ──
@@ -1568,6 +1571,18 @@ function pbLineMemoAfterSave(){
 async function captureLinePreview(){
   const canvas=await html2canvas(document.getElementById('pb-line-content'), {backgroundColor:'#ffffff'});
   return canvas.toDataURL('image/png').split(',')[1];
+}
+// 表を画像としてコピー(LINEのトークに貼り付ける用)。iPadのSafariは画像をPromiseのまま渡す必要がある
+async function copyLineImage(el){
+  クリック作動(el);
+  const status=document.getElementById('pb-copy-status');
+  status.textContent='コピー中…';
+  try{
+    const blob=html2canvas(document.getElementById('pb-line-content'), {backgroundColor:'#ffffff'})
+      .then(c=>new Promise((ok,ng)=>c.toBlob(b=>b?ok(b):ng(new Error('画像を作れません')),'image/png')));
+    await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);
+    status.textContent='コピーしました。LINEのトークに貼り付けてください';
+  }catch(e){ status.textContent='コピーできませんでした: '+e.message; }
 }
 function toggleLineSchedule(el){
   クリック作動(el);
