@@ -136,7 +136,7 @@
   <p class="hint">「保存して送信」を押すと、表示中の日を保存して共有が開く → 「"ファイル"に保存」→ OneDrive →「売上」。PCで送信したときは「ダウンロード」に保存されます。売上帳の「CSV取込」ボタンを押すと反映されます。</p>
 
 <script>
-const DK="uriage_days_v1", SK="uriage_sent_v1", WKEY="uriage_workdate_v1";
+const DK="uriage_days_v1", SK="uriage_sent_v1", WKEY="uriage_workdate_v1", XKEY="uriage_deleted_v1";
 const URIAGE_API="https://uriage-api.manasarowaru.workers.dev", URIAGE_API_KEY="uriage-4b7e2f91-c635-4a8d-b0f6-9e1c7d5a2b3f";
 // ── Square/PayPay 自動取得ON/OFF ──
 const AUTO_KEYS=["クレジットカード","paypay"]; // クレジットカード=Square経由の決済
@@ -306,6 +306,32 @@ function recalc(){
   let t=0; TODAY_KEYS.forEach(k=>{ t+=Number(o[k])||0; });
   $("total").textContent=yen(t);
 }
+// 打ったそばからこの端末に保存する(送信前に日付を変えたり開き直したりしても消えないように)
+function autoSave(){
+  const w=workDate(); if(!inSeason(w)) return;
+  const o=curVals(), all=days();
+  if(ITEMS.some(([k])=>isNaN(o[k]))) return;
+  if(!all[w] && !ITEMS.some(([k])=>o[k]!==0) && !o.メモ) return;
+  if(JSON.stringify(all[w])===JSON.stringify(o)) return;
+  all[w]=o; set(DK,all); clearSent(w);
+  set(XKEY, load(XKEY,[]).filter(x=>x!==w));
+  renderList();
+}
+// 別の端末から送った分を取り込む。この端末に金額がある日は書き換えない。消した日は戻さない
+function pullServer(){
+  serverDays().then(server=>{
+    const all=days(), gone=load(XKEY,[]), got=[];
+    const hasAmt=o=>!!o && ITEMS.some(([k])=>Number(o[k]));
+    Object.keys(server).forEach(d=>{
+      if(!inSeason(d) || gone.includes(d) || hasAmt(all[d]) || !hasAmt(server[d])) return;
+      const memo=(all[d]&&all[d].メモ)||server[d].メモ;
+      all[d]=Object.assign(server[d],{メモ:memo}); got.push(d);
+    });
+    if(!got.length) return;
+    set(DK,all); set(SK,[...new Set(load(SK,[]).concat(got))]);
+    if(got.includes(workDate())) render(); else renderList();
+  }).catch(()=>{});
+}
 // 表示中の日を保存する(送信の前に呼ぶ)。何も入れていない新しい日は0円の行を作らない
 function saveDay(){
   const w=workDate();
@@ -316,11 +342,11 @@ function saveDay(){
   if(!all[w] && !ITEMS.some(([k])=>o[k]!==0) && !o.メモ) return true;
   const changed=JSON.stringify(all[w])!==JSON.stringify(o);
   all[w]=o; set(DK,all);
-  if(changed){ clearSent(w); render(); }
+  if(changed){ clearSent(w); set(XKEY, load(XKEY,[]).filter(x=>x!==w)); render(); }
   return true;
 }
 function loadDay(d){ setWork(d); render(); }
-function delDay(ev,d){ ev.stopPropagation(); uiConfirm(fmtD(d)+" の入力を削除しますか？", ()=>{ const a=days(); delete a[d]; set(DK,a); clearSent(d); render(); }); }
+function delDay(ev,d){ ev.stopPropagation(); uiConfirm(fmtD(d)+" の入力を削除しますか？", ()=>{ const a=days(); delete a[d]; set(DK,a); clearSent(d); set(XKEY,[...new Set(load(XKEY,[]).concat(d))]); render(); }); }
 
 function render(){
   const w=workDate(); $("wd").value=w;
@@ -358,7 +384,11 @@ function render(){
   // このデバイスに保存が無い日は、PC(OneDrive)に既に送信済みのデータが無いか探して反映
   if(Object.keys(cur).length===0){ fetchFromPC(w); }
 
-  // 入力済みの日一覧(日付降順)
+  renderList();
+}
+// 入力済みの日一覧(日付降順)
+function renderList(){
+  const w=workDate();
   const all=days();
   const keys=Object.keys(all).sort().reverse();
   if(keys.length===0){
@@ -529,7 +559,8 @@ function tick(){ const n=new Date();
   $("ct").textContent=`${pad(n.getHours())}:${pad(n.getMinutes())}:${pad(n.getSeconds())}`;
   $("cd").textContent=`${fmtD(today())}（${wdOf(today())}）`;
 }
-render(); tick(); setInterval(tick,1000);
+document.addEventListener("input",e=>{ if(e.target.id&&e.target.id.startsWith("f_")) autoSave(); });
+render(); tick(); setInterval(tick,1000); pullServer();
 </script>
 </body>
 </html>
