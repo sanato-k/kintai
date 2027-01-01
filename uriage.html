@@ -488,16 +488,18 @@ function yearHTML(all,from,to){
   const dayTotal=o=>TODAY_KEYS.reduce((t,k)=>t+val(o,k),0);
   const nums=list=>cols.map(([k])=>list.reduce((t,d)=>t+val(all[d],k),0)).concat([list.reduce((t,d)=>t+dayTotal(all[d]),0)]);
   const cells=a=>a.map(n=>`<td>${n.toLocaleString()}</td>`).join("");
-  const head=first=>`<tr><th>${first}</th>${cols.map(([,l])=>`<th>${l}</th>`).join("")}<th>当日売上</th></tr>`;
+  const head=first=>`<tr><th>${first}</th>${cols.map(([,l])=>`<th>${l}</th>`).join("")}<th>当日売上</th><th>累計</th></tr>`;
+  // 累計: 期間の初めからその月・日までの当日売上
+  const upTo=last=>`<td>${keys.filter(d=>d<=last).reduce((t,d)=>t+dayTotal(all[d]),0).toLocaleString()}</td>`;
   const months=[...new Set(keys.map(d=>d.slice(0,7)))];
   const monthRows=months.map(m=>{
     const list=keys.filter(d=>d.startsWith(m));
-    return `<tr><td>${Number(m.slice(5))}月（${list.length}日）</td>${cells(nums(list))}</tr>`;
+    return `<tr><td>${Number(m.slice(5))}月（${list.length}日）</td>${cells(nums(list))}${upTo(list[list.length-1])}</tr>`;
   }).join("");
-  const dayRows=keys.map(d=>`<tr><td>${fmtD(d)}（${wdOf(d)}）</td>${cells(nums([d]))}</tr>`).join("");
+  const dayRows=keys.map(d=>`<tr><td>${fmtD(d)}（${wdOf(d)}）</td>${cells(nums([d]))}${upTo(d)}</tr>`).join("");
   return warn+
     `<div class="ygrand">${yen(keys.reduce((t,d)=>t+dayTotal(all[d]),0))}（${keys.length}日）</div>`+
-    `<h2>月ごと</h2><table>${head("月")}${monthRows}<tr class="sum"><td>合計</td>${cells(nums(keys))}</tr></table>`+
+    `<h2>月ごと</h2><table>${head("月")}${monthRows}<tr class="sum"><td>合計</td>${cells(nums(keys))}${upTo(keys[keys.length-1])}</tr></table>`+
     `<h2>日ごと</h2><table>${head("日付")}${dayRows}</table>`;
 }
 function saveYear(){
@@ -526,16 +528,16 @@ function buildYearCSV(all,from,to){
   const keys=Object.keys(all).filter(d=>d>=from&&d<=to).sort();
   if(keys.length===0) return null;
   const sum=ITEMS.map(()=>0); let grand=0;
-  let csv=["日付","曜日","天気","気温"].concat(ITEMS.map(([,l])=>l),["当日売上","メモ"]).join(",")+"\r\n";
+  let csv=["日付","曜日","天気","気温"].concat(ITEMS.map(([,l])=>l),["当日売上","累計","メモ"]).join(",")+"\r\n";
   keys.forEach(d=>{
     const o=all[d];
     const vals=ITEMS.map(([k],i)=>{ const n=Number(o[k])||0; sum[i]+=n; return n; });
     let t=0; TODAY_KEYS.forEach(k=>{ t+=Number(o[k])||0; }); grand+=t;
     // 気温の「5/-1」はExcelが日付にしないよう文字のまま渡す
     const tp=clean(o.温度);
-    csv+=[slash(d),wdOf(d),clean(o.天気),tp?`="${tp.replace(/"/g,"")}"`:""].concat(vals,[t,clean(o.メモ)]).join(",")+"\r\n";
+    csv+=[slash(d),wdOf(d),clean(o.天気),tp?`="${tp.replace(/"/g,"")}"`:""].concat(vals,[t,grand,clean(o.メモ)]).join(",")+"\r\n";
   });
-  csv+=["合計",keys.length+"日","",""].concat(sum,[grand,""]).join(",")+"\r\n";
+  csv+=["合計",keys.length+"日","",""].concat(sum,[grand,grand,""]).join(",")+"\r\n";
   return csv;
 }
 function saveFile(fname,csv,warn){
