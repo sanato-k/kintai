@@ -1509,12 +1509,11 @@ function linePin(){ return localStorage.getItem(LINE_PIN_KEY)||''; }
 function lineFillTo(name){
   const sel=document.getElementById('pb-line-to');
   if(sel.dataset.name!==name){ document.getElementById('pb-line-setup').style.display='none'; }
-  const linked=JSON.parse(localStorage.getItem(LINE_LINKED_KEY)||'[]');
-  const keep = sel.dataset.name===name ? sel.value : (linked.includes(name)?name:'');
+  // 宛先は表示中の人だけ(別の人の表を送らないように)
+  const linked=JSON.parse(localStorage.getItem(LINE_LINKED_KEY)||'[]').includes(name);
   sel.innerHTML='';
-  sel.add(new Option('いつもの送り先',''));
-  linked.forEach(n=>sel.add(new Option(n,n)));
-  sel.value=keep; sel.dataset.name=name;
+  sel.add(linked ? new Option(name,name) : new Option('宛先が未登録です',''));
+  sel.dataset.name=name;
 }
 async function lineSetup(el){
   クリック作動(el);
@@ -1598,7 +1597,8 @@ async function sendLineNow(el){
   クリック作動(el);
   const status=document.getElementById('pb-line-status');
   const to=document.getElementById('pb-line-to').value;
-  if(to && !confirm(`${to}に送ります`)) return;
+  if(!to){ status.textContent='「宛先の登録」をしてから送ってください'; return; }
+  if(!confirm(`${to}に送ります`)) return;
   status.textContent='送信中…';
   try{
     const image=await captureLinePreview();
@@ -1618,7 +1618,8 @@ async function scheduleLineSend(el){
   const status=document.getElementById('pb-line-status');
   if(!at){ status.textContent='送信日時を入力してください'; return; }
   const to=document.getElementById('pb-line-to').value;
-  if(to && !confirm(`${to}に予約送信します`)) return;
+  if(!to){ status.textContent='「宛先の登録」をしてから送ってください'; return; }
+  if(!confirm(`${to}に予約送信します`)) return;
   status.textContent='予約中…';
   try{
     const image=await captureLinePreview();
