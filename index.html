@@ -2047,6 +2047,25 @@ function renderSummary(){
     }).join('') +
     `<tr style="font-weight:800; background:#dbeafe;"><td style="text-align:left;">合計</td><td>${fmtNum(comboGrandKyuyo)}</td><td>${fmtNum(comboGrandSenju)}</td><td class="tag-amt">${fmtNum(comboGrandKyuyo+comboGrandSenju)}</td></tr>`;
 }
+
+// ── 再読み込み(Ctrl+F5など)で同じ画面に戻る。タブを閉じたら忘れる ──
+const VIEW_KEY='kinmu_view';
+window.addEventListener('pagehide',()=>{
+  const page=['personal','rates','roster','summary'].find(p=>document.getElementById('page-'+p).classList.contains('active'))||'';
+  const val=id=>document.getElementById(id).value;
+  sessionStorage.setItem(VIEW_KEY, JSON.stringify({page, y:window.scrollY, cat:val('pb-cat'), name:val('pb-name'), month:val('pb-month')}));
+});
+(function restoreView(){
+  let v; try{ v=JSON.parse(sessionStorage.getItem(VIEW_KEY)); }catch(e){}
+  if(!v||!v.page) return;
+  if(v.page==='personal'){
+    if(v.cat) set(PBCAT_KEY,v.cat);
+    if(v.name) set(PBNAME_KEY,v.name);
+    if(v.month) set(PBMONTH_KEY,v.month);
+  }
+  ({personal:showPersonal, rates:showRates, roster:showRoster, summary:showSummary})[v.page]();
+  setTimeout(()=>window.scrollTo(0,v.y||0),0);
+})();
 </script>
 </body>
 </html>
