@@ -62,6 +62,18 @@
   .lrow .sentbadge{ font-size:12px; font-weight:800; color:#1d4ed8; background:#dbeafe; padding:5px 10px; border-radius:20px; white-space:nowrap; }
   .lrow .wdel{ border:none; background:none; color:var(--muted); font-size:17px; padding:4px 6px; }
   .yearbtn{ border:1px solid var(--line); background:var(--card); color:var(--accent); border-radius:10px; padding:10px 14px; font-size:14px; font-weight:800; }
+  .yview{ position:fixed; inset:0; background:#eef1f8; z-index:100; display:none; flex-direction:column; }
+  .yhead{ display:flex; gap:8px; flex-wrap:wrap; padding:10px 14px; }
+  .yhead button{ flex:1; border:1px solid var(--line); background:var(--card); color:var(--accent); border-radius:10px; padding:12px 8px; font-size:15px; font-weight:800; white-space:nowrap; }
+  .yhead button.on{ background:var(--accent); color:#fff; }
+  .ybody{ flex:1; overflow:auto; padding:0 14px 20px; }
+  .ybody h2{ font-size:16px; margin:14px 2px 6px; }
+  .ybody table{ width:100%; border-collapse:collapse; background:var(--card); font-size:13px; white-space:nowrap; }
+  .ybody th,.ybody td{ border:1px solid var(--line); padding:6px; text-align:right; }
+  .ybody th{ background:#dbe2f3; }
+  .ybody td:first-child{ text-align:left; }
+  .ybody tr.sum td{ font-weight:800; background:#eef4ff; }
+  .ygrand{ font-size:24px; font-weight:800; color:var(--send); margin:4px 2px; }
   .lempty{ padding:16px; text-align:center; color:var(--muted); }
   .footbar{ position:fixed; left:0; right:0; bottom:0; padding:10px 14px;
         padding-bottom:calc(10px + env(safe-area-inset-bottom));
@@ -91,6 +103,11 @@
     </div>
   </div>
 
+  <div class="yview" id="yview">
+    <div class="yhead" id="yhead"></div>
+    <div class="ybody" id="ybody"></div>
+  </div>
+
   <div class="topbar">
     <h1>💰 売上入力</h1>
     <div class="clock"><div class="d" id="cd"></div><div class="t" id="ct"></div></div>
@@ -110,7 +127,7 @@
 
   <div class="total"><span>当日売上（現金＋尾瀬＋paypay＋クレカ）</span><span class="amt" id="total">¥0</span></div>
 
-  <div class="sec-head"><span class="lbl">入力済みの日</span><button class="yearbtn" onclick="askExportYear()">📄 年間を書き出す</button></div>
+  <div class="sec-head"><span class="lbl">入力済みの日</span><button class="yearbtn" onclick="openYear()">📊 年間を見る</button></div>
   <div class="list" id="list"></div>
 
   <div class="footbar">
@@ -241,7 +258,7 @@ function beep(){
 }
 
 // ── 画面内モーダル ──
-function closeModal(){ $("modal").style.display="none"; $("m-input").style.display="none"; $("m-btns").innerHTML=""; $("m-btns").style.flexDirection=""; }
+function closeModal(){ $("modal").style.display="none"; $("m-input").style.display="none"; $("m-btns").innerHTML=""; }
 function uiAlert(msg, cb){
   $("m-msg").textContent=msg; $("m-input").style.display="none";
   $("m-btns").innerHTML='<button class="m-ok">OK</button>'; $("modal").style.display="flex";
@@ -407,25 +424,59 @@ function sendCSV(){
 // ── 年間の書き出し ──
 // サーバー(送信済みの全端末分)にこの端末の入力を上書きで重ねる。読むだけで、何も送らない
 const API_COLS={"現金":"cash","尾瀬だっペイ":"oze","paypay":"paypay","クレジットカード":"card","自販機":"vending","チューンナップ":"tuneup","レンタル":"rental"};
-function askExportYear(){
-  if(!saveDay()) return;
+let yearData=null, yearWarn="", yearSel=0;
+function yearRanges(){
   const t=today(), y=Number(t.slice(0,4))-(Number(t.slice(5,7))<=4?1:0);   // 1〜4月は前の年(申告する年)
-  const list=[
-    [`シーズン（${SEASON_MIN.slice(0,4)}/12〜${SEASON_MAX.slice(0,4)}/4）`, SEASON_MIN, SEASON_MAX, `${SEASON_MIN.slice(0,4)}-${SEASON_MAX.slice(0,4)}シーズン`],
-    [`${y}年（1月〜12月）`, `${y}-01-01`, `${y}-12-31`, `${y}年`],
+  return [
+    {text:`${y}年`, from:`${y}-01-01`, to:`${y}-12-31`, name:`${y}年`},
+    {text:"今シーズン", from:SEASON_MIN, to:SEASON_MAX, name:`${SEASON_MIN.slice(0,4)}-${SEASON_MAX.slice(0,4)}シーズン`},
   ];
-  $("m-msg").textContent="どの期間を書き出しますか？";
-  $("m-input").style.display="none";
-  $("m-btns").innerHTML="";
-  $("m-btns").style.flexDirection="column";
-  const add=(text,cls,fn)=>{
-    const b=document.createElement("button"); b.className=cls; b.textContent=text;
-    b.onclick=()=>{ closeModal(); fn&&fn(); };
-    $("m-btns").appendChild(b);
-  };
-  list.forEach(([text,from,to,name])=>add(text,"m-ok",()=>exportRange(from,to,name)));
-  add("やめる","m-cancel");
-  $("modal").style.display="flex";
+}
+function openYear(){
+  if(!saveDay()) return;
+  yearData=null; yearSel=0;
+  $("yview").style.display="flex";
+  drawYear();
+  serverDays().then(s=>[s,""], ()=>[{},"サーバーを読めなかったので、この端末に入っている日だけです。"])
+  .then(([server,warn])=>{ yearData=Object.assign(server,days()); yearWarn=warn; drawYear(); });
+}
+function closeYear(){ $("yview").style.display="none"; }
+function drawYear(){
+  const ranges=yearRanges(), r=ranges[yearSel];
+  $("yhead").innerHTML=
+    ranges.map((x,i)=>`<button class="${i===yearSel?'on':''}" onclick="yearSel=${i};drawYear()">${x.text}</button>`).join("")+
+    `<button onclick="saveYear()">ファイルに保存</button><button onclick="closeYear()">✕ 閉じる</button>`;
+  $("ybody").innerHTML=yearData?yearHTML(yearData,r.from,r.to):'<div class="lempty">読み込み中…</div>';
+}
+function yearHTML(all,from,to){
+  const warn=yearWarn?`<div class="dnote warn">${yearWarn}</div>`:"";
+  const keys=Object.keys(all).filter(d=>d>=from&&d<=to).sort();
+  if(keys.length===0) return warn+'<div class="lempty">この期間の入力はありません</div>';
+  // 全部0の列(使っていない項目)は出さない
+  const cols=ITEMS.filter(([k])=>keys.some(d=>Number(all[d][k])));
+  const val=(o,k)=>Number(o[k])||0;
+  const dayTotal=o=>TODAY_KEYS.reduce((t,k)=>t+val(o,k),0);
+  const nums=list=>cols.map(([k])=>list.reduce((t,d)=>t+val(all[d],k),0)).concat([list.reduce((t,d)=>t+dayTotal(all[d]),0)]);
+  const cells=a=>a.map(n=>`<td>${n.toLocaleString()}</td>`).join("");
+  const head=first=>`<tr><th>${first}</th>${cols.map(([,l])=>`<th>${l}</th>`).join("")}<th>当日売上</th></tr>`;
+  const months=[...new Set(keys.map(d=>d.slice(0,7)))];
+  const monthRows=months.map(m=>{
+    const list=keys.filter(d=>d.startsWith(m));
+    return `<tr><td>${Number(m.slice(5))}月（${list.length}日）</td>${cells(nums(list))}</tr>`;
+  }).join("");
+  const dayRows=keys.map(d=>`<tr><td>${fmtD(d)}（${wdOf(d)}）</td>${cells(nums([d]))}</tr>`).join("");
+  return warn+
+    `<div class="ygrand">${yen(keys.reduce((t,d)=>t+dayTotal(all[d]),0))}（${keys.length}日）</div>`+
+    `<h2>月ごと</h2><table>${head("月")}${monthRows}<tr class="sum"><td>合計</td>${cells(nums(keys))}</tr></table>`+
+    `<h2>日ごと</h2><table>${head("日付")}${dayRows}</table>`;
+}
+function saveYear(){
+  if(!yearData) return;
+  const r=yearRanges()[yearSel];
+  const csv=buildYearCSV(yearData,r.from,r.to);
+  if(!csv){ uiAlert("この期間の入力はありません"); return; }
+  // 名前を uriage_ にしないこと(売上帳の「CSV取込」に拾われる)
+  saveFile(`年間売上_${r.name}.csv`, csv, yearWarn);
 }
 function serverDays(){
   return fetch(URIAGE_API+"/api/sales",{headers:{"X-Api-Key":URIAGE_API_KEY}})
@@ -456,15 +507,6 @@ function buildYearCSV(all,from,to){
   });
   csv+=["合計",keys.length+"日","",""].concat(sum,[grand,""]).join(",")+"\r\n";
   return csv;
-}
-function exportRange(from,to,name){
-  serverDays().then(s=>[s,""], ()=>[{},"サーバーを読めなかったので、この端末に入っている日だけを書き出しました。"])
-  .then(([server,warn])=>{
-    const csv=buildYearCSV(Object.assign(server,days()),from,to);
-    if(!csv){ uiAlert(warn?"サーバーを読めず、この端末にもこの期間の入力がありません":"この期間の入力はありません"); return; }
-    // 名前を uriage_ にしないこと(売上帳の「CSV取込」に拾われる)
-    saveFile(`年間売上_${name}.csv`, csv, warn);
-  });
 }
 function saveFile(fname,csv,warn){
   const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"});
