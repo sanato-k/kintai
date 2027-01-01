@@ -483,6 +483,11 @@ function holidaySet(y){
   return s;
 }
 const _holidayCache={};
+// お正月料金: 12/29〜1/3は土日の単価(2026年末から。それより前は変えない)
+function isNewYear(dateStr){
+  const md=dateStr.slice(5);
+  return dateStr>='2026-12-29' && (md>='12-29' || md<='01-03');
+}
 function isHoliday(dateStr){
   const y=parseInt(dateStr.slice(0,4));
   if(!_holidayCache[y]) _holidayCache[y]=holidaySet(y);
@@ -1395,7 +1400,7 @@ function renderPersonal(){
     if(eRec) hayade+=parseFloat(eRec.hours)||0;
     if(oRec) zangyou+=parseFloat(oRec.hours)||0;
     let baseTxt='', otTxt='', totalTxt='', baseAmt=0, otAmt=0;
-    const isWknd = isHol || wd===6 || wd===0;
+    const isWknd = isHol || wd===6 || wd===0 || isNewYear(date);
     if(isKyuyo && (hasIn||eRec||oRec)){
       if(hasIn) baseAmt += (Number(isWknd?kRate.doniti:kRate.heijitsu)||0) * frac;
       if(eRec) otAmt += (parseFloat(eRec.hours)||0) * (Number(kRate.hayade)||0);
@@ -1930,6 +1935,7 @@ function exportRatesCSV(){
 
 // ── 給与・専従者給与一覧ページ ──
 function isWkndDate(dateStr){
+  if(isNewYear(dateStr)) return true;
   const wd=new Date(dateStr+'T00:00').getDay();
   return isHoliday(dateStr) || wd===6 || wd===0;
 }
