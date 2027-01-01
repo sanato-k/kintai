@@ -1513,7 +1513,7 @@ function lineFillTo(name){
   const keep = sel.dataset.name===name ? sel.value : (linked.includes(name)?name:'');
   sel.innerHTML='';
   sel.add(new Option('いつもの送り先',''));
-  linked.forEach(n=>sel.add(new Option(n+'さん',n)));
+  linked.forEach(n=>sel.add(new Option(n,n)));
   sel.value=keep; sel.dataset.name=name;
 }
 async function lineSetup(el){
@@ -1534,20 +1534,20 @@ async function lineSetup(el){
     lineFillTo(name);
     box.textContent='';
     const head=document.createElement('div');
-    head.textContent = d.people.length ? `${name}さんのLINEを選んでください` : 'まだ誰からもメッセージが届いていません';
+    head.textContent = d.people.length ? `${name}のLINEを選んでください` : 'まだ誰からもメッセージが届いていません';
     box.appendChild(head);
     d.people.forEach(p=>{
       const b=document.createElement('button');
       b.style.cssText='display:block; width:100%; margin-top:6px; padding:10px; font-size:15px; text-align:left;';
       const when=p.at?new Date(p.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'友だち追加済';
-      b.textContent=`${p.displayName||'(名前なし)'}(${when})${p.staff.length?' → '+p.staff.join('・')+'さんに登録済':''}`;
-      b.onclick=()=>{ if(confirm(`LINEの「${p.displayName}」を${name}さんの宛先にします`)) lineLink(p.ref,name); };
+      b.textContent=`${p.displayName||'(名前なし)'}(${when})${p.staff.length?' → '+p.staff.join('・')+'に登録済':''}`;
+      b.onclick=()=>{ if(confirm(`LINEの「${p.displayName}」を${name}の宛先にします`)) lineLink(p.ref,name); };
       box.appendChild(b);
     });
     if(d.linked.includes(name)){
       const b=document.createElement('button');
       b.style.cssText='margin-top:8px; padding:8px 12px; font-size:14px;';
-      b.textContent=`${name}さんの宛先を外す`;
+      b.textContent=`${name}の宛先を外す`;
       b.onclick=()=>lineLink('',name);
       box.appendChild(b);
     }
@@ -1564,7 +1564,7 @@ async function lineLink(ref,staff){
   document.getElementById('pb-line-to').dataset.name='';
   lineFillTo(staff);
   box.style.display='';
-  box.textContent = ref ? `${staff}さんを登録しました` : `${staff}さんの宛先を外しました`;
+  box.textContent = ref ? `${staff}を登録しました` : `${staff}の宛先を外しました`;
 }
 function pbLineMemoAfterSave(){
   const name=document.getElementById('pb-name').value;
@@ -1598,7 +1598,7 @@ async function sendLineNow(el){
   クリック作動(el);
   const status=document.getElementById('pb-line-status');
   const to=document.getElementById('pb-line-to').value;
-  if(to && !confirm(`${to}さんに送ります`)) return;
+  if(to && !confirm(`${to}に送ります`)) return;
   status.textContent='送信中…';
   try{
     const image=await captureLinePreview();
@@ -1618,7 +1618,7 @@ async function scheduleLineSend(el){
   const status=document.getElementById('pb-line-status');
   if(!at){ status.textContent='送信日時を入力してください'; return; }
   const to=document.getElementById('pb-line-to').value;
-  if(to && !confirm(`${to}さんに予約送信します`)) return;
+  if(to && !confirm(`${to}に予約送信します`)) return;
   status.textContent='予約中…';
   try{
     const image=await captureLinePreview();
