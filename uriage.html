@@ -61,6 +61,7 @@
   .lrow .amt{ font-weight:800; font-size:15px; color:#334155; }
   .lrow .sentbadge{ font-size:12px; font-weight:800; color:#1d4ed8; background:#dbeafe; padding:5px 10px; border-radius:20px; white-space:nowrap; }
   .lrow .wdel{ border:none; background:none; color:var(--muted); font-size:17px; padding:4px 6px; }
+  .yearbtn{ border:1px solid var(--line); background:var(--card); color:var(--accent); border-radius:10px; padding:10px 14px; font-size:14px; font-weight:800; }
   .lempty{ padding:16px; text-align:center; color:var(--muted); }
   .footbar{ position:fixed; left:0; right:0; bottom:0; padding:10px 14px;
         padding-bottom:calc(10px + env(safe-area-inset-bottom));
@@ -109,7 +110,7 @@
 
   <div class="total"><span>当日売上（現金＋尾瀬＋paypay＋クレカ）</span><span class="amt" id="total">¥0</span></div>
 
-  <div class="sec-head"><span class="lbl">入力済みの日</span></div>
+  <div class="sec-head"><span class="lbl">入力済みの日</span><button class="yearbtn" onclick="askExportYear()">📄 年間を書き出す</button></div>
   <div class="list" id="list"></div>
 
   <div class="footbar">
@@ -240,7 +241,7 @@ function beep(){
 }
 
 // ── 画面内モーダル ──
-function closeModal(){ $("modal").style.display="none"; $("m-input").style.display="none"; $("m-btns").innerHTML=""; }
+function closeModal(){ $("modal").style.display="none"; $("m-input").style.display="none"; $("m-btns").innerHTML=""; $("m-btns").style.flexDirection=""; }
 function uiAlert(msg, cb){
   $("m-msg").textContent=msg; $("m-input").style.display="none";
   $("m-btns").innerHTML='<button class="m-ok">OK</button>'; $("modal").style.display="flex";
@@ -400,6 +401,85 @@ function sendCSV(){
     a.href=url; a.download=fname; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
     done();
     if(isWinPC) uiAlert("ダウンロードに保存しました。売上帳の「CSV取込」を押してください");
+  }
+}
+
+// ── 年間の書き出し ──
+// サーバー(送信済みの全端末分)にこの端末の入力を上書きで重ねる。読むだけで、何も送らない
+const API_COLS={"現金":"cash","尾瀬だっペイ":"oze","paypay":"paypay","クレジットカード":"card","自販機":"vending","チューンナップ":"tuneup","レンタル":"rental"};
+function askExportYear(){
+  if(!saveDay()) return;
+  const t=today(), y=Number(t.slice(0,4))-(Number(t.slice(5,7))<=4?1:0);   // 1〜4月は前の年(申告する年)
+  const list=[
+    [`シーズン（${SEASON_MIN.slice(0,4)}/12〜${SEASON_MAX.slice(0,4)}/4）`, SEASON_MIN, SEASON_MAX, `${SEASON_MIN.slice(0,4)}-${SEASON_MAX.slice(0,4)}シーズン`],
+    [`${y}年（1月〜12月）`, `${y}-01-01`, `${y}-12-31`, `${y}年`],
+  ];
+  $("m-msg").textContent="どの期間を書き出しますか？";
+  $("m-input").style.display="none";
+  $("m-btns").innerHTML="";
+  $("m-btns").style.flexDirection="column";
+  const add=(text,cls,fn)=>{
+    const b=document.createElement("button"); b.className=cls; b.textContent=text;
+    b.onclick=()=>{ closeModal(); fn&&fn(); };
+    $("m-btns").appendChild(b);
+  };
+  list.forEach(([text,from,to,name])=>add(text,"m-ok",()=>exportRange(from,to,name)));
+  add("やめる","m-cancel");
+  $("modal").style.display="flex";
+}
+function serverDays(){
+  return fetch(URIAGE_API+"/api/sales",{headers:{"X-Api-Key":URIAGE_API_KEY}})
+    .then(r=>{ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+    .then(rows=>{
+      const out={};
+      rows.forEach(r=>{
+        const o={天気:r.weather||"",温度:r.temperature||"",メモ:r.memo||""};
+        ITEMS.forEach(([k])=>{ o[k]=Number(r[API_COLS[k]])||0; });
+        out[r.date]=o;
+      });
+      return out;
+    });
+}
+function buildYearCSV(all,from,to){
+  const clean=v=>String(v??"").replace(/,/g,"，").replace(/[\r\n]/g," ");
+  const keys=Object.keys(all).filter(d=>d>=from&&d<=to).sort();
+  if(keys.length===0) return null;
+  const sum=ITEMS.map(()=>0); let grand=0;
+  let csv=["日付","曜日","天気","気温"].concat(ITEMS.map(([,l])=>l),["当日売上","メモ"]).join(",")+"\r\n";
+  keys.forEach(d=>{
+    const o=all[d];
+    const vals=ITEMS.map(([k],i)=>{ const n=Number(o[k])||0; sum[i]+=n; return n; });
+    let t=0; TODAY_KEYS.forEach(k=>{ t+=Number(o[k])||0; }); grand+=t;
+    // 気温の「5/-1」はExcelが日付にしないよう文字のまま渡す
+    const tp=clean(o.温度);
+    csv+=[slash(d),wdOf(d),clean(o.天気),tp?`="${tp.replace(/"/g,"")}"`:""].concat(vals,[t,clean(o.メモ)]).join(",")+"\r\n";
+  });
+  csv+=["合計",keys.length+"日","",""].concat(sum,[grand,""]).join(",")+"\r\n";
+  return csv;
+}
+function exportRange(from,to,name){
+  serverDays().then(s=>[s,""], ()=>[{},"サーバーを読めなかったので、この端末に入っている日だけを書き出しました。"])
+  .then(([server,warn])=>{
+    const csv=buildYearCSV(Object.assign(server,days()),from,to);
+    if(!csv){ uiAlert(warn?"サーバーを読めず、この端末にもこの期間の入力がありません":"この期間の入力はありません"); return; }
+    // 名前を uriage_ にしないこと(売上帳の「CSV取込」に拾われる)
+    saveFile(`年間売上_${name}.csv`, csv, warn);
+  });
+}
+function saveFile(fname,csv,warn){
+  const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"});
+  const download=()=>{
+    const url=URL.createObjectURL(blob); const a=document.createElement("a");
+    a.href=url; a.download=fname; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+    uiAlert((warn?warn+" ":"")+"「"+fname+"」をダウンロードに保存しました");
+  };
+  const file=new File([blob],fname,{type:"text/csv"});
+  if(!/Windows/.test(navigator.userAgent) && navigator.canShare && navigator.canShare({files:[file]})){
+    navigator.share({files:[file],title:fname})
+      .then(()=>{ if(warn) uiAlert(warn); })
+      .catch(e=>{ if(e.name!=="AbortError") download(); });
+  }else{
+    download();
   }
 }
 
