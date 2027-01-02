@@ -29,9 +29,10 @@
   .nav{ display:flex; gap:8px; margin-bottom:12px; }
   .navbtn{ flex:1; border:none; border-radius:12px; padding:12px 6px; font-weight:800; font-size:15px; }
   .navbtn.now{ background:var(--accent); color:#fff; }
-  .daterow{ display:flex; gap:8px; align-items:stretch; margin-bottom:6px; }
-  .daterow .datebar{ flex:1; margin-bottom:0; }
-  .daterow .navbtn.now{ flex:0 0 76px; margin:0; }
+  .daterow{ display:flex; justify-content:center; gap:8px; align-items:stretch; margin-bottom:6px; }
+  .daterow .datebar{ flex:0 1 320px; min-width:0; margin-bottom:0; padding:6px 4px; font-size:15px; gap:4px; }
+  .daterow .datebar input{ font-size:15px; min-width:0; }
+  .daterow .navbtn.now{ flex:0 0 60px; margin:0; padding:6px; }
   .wxpair{ display:flex; gap:12px; padding:6px 2px; }
   .wxcell{ flex:1; display:flex; align-items:center; gap:8px; min-width:0; }
   .wxcell .wxlbl{ font-weight:700; font-size:15px; white-space:nowrap; }
@@ -44,7 +45,7 @@
   .frow{ display:flex; align-items:center; gap:10px; padding:8px 2px; border-bottom:1px solid var(--line); }
   .frow:last-child{ border-bottom:none; }
   .frow .lbl{ flex:0 0 132px; font-weight:700; font-size:16px; }
-  .frow input{ flex:1; border:1px solid var(--line); border-radius:10px; padding:12px;
+  .frow input{ flex:1; min-width:0; border:1px solid var(--line); border-radius:10px; padding:12px;
         font-size:18px; text-align:right; -moz-appearance:textfield; }
   .frow input::-webkit-outer-spin-button,.frow input::-webkit-inner-spin-button{ -webkit-appearance:none; margin:0; }
   .total{ display:flex; justify-content:space-between; align-items:center; margin:12px 2px 4px;
@@ -61,7 +62,7 @@
   .lrow .amt{ font-weight:800; font-size:15px; color:#334155; }
   .lrow .sentbadge{ font-size:12px; font-weight:800; color:#1d4ed8; background:#dbeafe; padding:5px 10px; border-radius:20px; white-space:nowrap; }
   .lrow .wdel{ border:none; background:none; color:var(--muted); font-size:17px; padding:4px 6px; }
-  .yearbtn{ border:1px solid var(--line); background:var(--card); color:var(--accent); border-radius:10px; padding:10px 14px; font-size:14px; font-weight:800; }
+  .yearbtn{ border:1px solid var(--line); background:var(--card); color:var(--accent); border-radius:12px; padding:6px 10px; font-size:14px; font-weight:800; white-space:nowrap; }
   .yview{ position:fixed; inset:0; background:#eef1f8; z-index:100; display:none; flex-direction:column; }
   .yhead{ display:flex; gap:8px; flex-wrap:wrap; padding:10px 14px; }
   .yhead button{ flex:1; border:1px solid var(--line); background:var(--card); color:var(--accent); border-radius:10px; padding:12px 8px; font-size:15px; font-weight:800; white-space:nowrap; }
@@ -116,6 +117,7 @@
   <div class="daterow">
     <div class="datebar" onclick="openPicker()">📅 <input type="date" id="wd" min="2026-12-01" max="2027-04-30" onchange="manualDate()"></div>
     <button class="navbtn now" onclick="goToday()">今日</button>
+    <button class="yearbtn" onclick="openYear()">📊 年間を見る</button>
   </div>
   <div class="dnote" id="dnote"></div>
 
@@ -127,7 +129,7 @@
 
   <div class="total"><span>当日売上（現金＋尾瀬＋paypay＋クレカ）</span><span class="amt" id="total">¥0</span></div>
 
-  <div class="sec-head"><span class="lbl">入力済みの日</span><button class="yearbtn" onclick="openYear()">📊 年間を見る</button></div>
+  <div class="sec-head"><span class="lbl">入力済みの日</span></div>
   <div class="list" id="list"></div>
 
   <div class="footbar">
